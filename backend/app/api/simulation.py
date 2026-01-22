@@ -64,6 +64,11 @@ async def create_simulation(
     scenario_config = json.loads(scenario.config)
     if image_source_config is not None:
         scenario_config["imageSourceConfig"] = image_source_config
+        base_data = scenario_config.get("baseData") if isinstance(scenario_config.get("baseData"), dict) else {}
+        if base_data is None:
+            base_data = {}
+        base_data["imageSource"] = image_source_config
+        scenario_config["baseData"] = base_data
 
     duration = scenario_config.get("simulationDuration", data.duration)
 

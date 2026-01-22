@@ -3,7 +3,7 @@ from .static_data import StaticDataComponent
 from .aircraft_generator import AircraftGeneratorComponent
 from .resource_coordinate import ResourceCoordinateComponent
 from .pathfinder import PathfinderComponent
-from .flight_switcher import FlightSwitcherComponent
+from .condition_judgment import ConditionJudgmentComponent
 from .destroyer import DestroyerComponent
 
 
@@ -12,7 +12,7 @@ COMPONENT_REGISTRY = {
     "aircraft_generator": AircraftGeneratorComponent,
     "resource_coordinate": ResourceCoordinateComponent,
     "pathfinder": PathfinderComponent,
-    "flight_switcher": FlightSwitcherComponent,
+    "condition_judgment": ConditionJudgmentComponent,
     "destroyer": DestroyerComponent,
 }
 

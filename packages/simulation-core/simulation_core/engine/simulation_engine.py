@@ -259,6 +259,11 @@ class SimulationEngine:
         image_source_config = self.config.get("imageSourceConfig")
         if image_source_config:
             self.context.set_shared("imageSourceConfig", image_source_config)
+
+        base_data = self.config.get("baseData")
+        if isinstance(base_data, dict):
+            for key, value in base_data.items():
+                self.context.set_shared(key, value)
         
         components_config = self.config.get("components", [])
         for comp_config in components_config:

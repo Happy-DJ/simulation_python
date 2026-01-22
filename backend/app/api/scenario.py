@@ -59,6 +59,12 @@ def _sync_workspace_config(scenario: ScenarioModel, image_source_config: Dict[st
         return
 
     scenario_config = json.loads(scenario.config) if scenario.config else {}
+    base_data = scenario_config.get("baseData") if isinstance(scenario_config.get("baseData"), dict) else {}
+    if base_data is None:
+        base_data = {}
+    if image_source_config:
+        base_data["imageSource"] = image_source_config
+    scenario_config["baseData"] = base_data
 
     (workspace_dir / "config" / "scenario.json").write_text(
         json.dumps(scenario_config, ensure_ascii=False, indent=2),
@@ -367,6 +373,7 @@ def create_workspace_for_scenario(scenario: ScenarioModel) -> Path:
     (workspace_dir / "data" / "results").mkdir(parents=True, exist_ok=True)
 
     scenario_config = ScenarioConfig().model_dump()
+    scenario_config["baseData"] = {}
     (workspace_dir / "config" / "scenario.json").write_text(
         json.dumps(scenario_config, ensure_ascii=False, indent=2),
         encoding="utf-8"
@@ -466,7 +473,7 @@ def get_builtin_components():
     return [
         {
             "id": "static_data",
-            "name": "静态数据组件",
+            "name": "静态数据",
             "description": "加载Excel航班计划数据",
             "category": "data",
             "icon": "document",
@@ -479,7 +486,7 @@ def get_builtin_components():
         },
         {
             "id": "aircraft_generator",
-            "name": "航空器生成组件",
+            "name": "航空器生成",
             "description": "根据航班计划数据在指定时间生成航空器实体",
             "category": "generator",
             "icon": "plane",
@@ -494,11 +501,12 @@ def get_builtin_components():
         },
         {
             "id": "resource_coordinate",
-            "name": "资源坐标组件",
+            "name": "资源坐标",
             "description": "提供图源中资源的坐标",
             "category": "resource",
             "icon": "location",
             "properties": [
+                {"name": "baseDataKey", "label": "基础数据键", "type": "string", "default": "imageSource"},
                 {"name": "imageSourceId", "label": "图源", "type": "image_source_ref", "required": True},
                 {"name": "resourceType", "label": "资源类型", "type": "select", "options": [
                     {"value": "runway_head", "label": "跑道头"},
@@ -513,7 +521,7 @@ def get_builtin_components():
         },
         {
             "id": "pathfinder",
-            "name": "寻路组件",
+            "name": "寻路",
             "description": "控制实体向目标移动",
             "category": "movement",
             "icon": "route",
@@ -527,23 +535,26 @@ def get_builtin_components():
             "methods": []
         },
         {
-            "id": "flight_switcher",
-            "name": "航班切换组件",
-            "description": "匹配同机号下一航班并切换状态",
+            "id": "condition_judgment",
+            "name": "判断",
+            "description": "根据条件判断并输出不同分支",
             "category": "logic",
             "icon": "switch",
             "properties": [
-                {"name": "dataSource", "label": "数据源", "type": "component_ref", "required": True, "default": {"method": "getData", "params": []}},
-                {"name": "matchField", "label": "匹配字段", "type": "string", "default": "机号"},
-                {"name": "matchParam", "label": "匹配参数", "type": "string", "default": "${flightData.机号}", "description": "匹配参数，支持${flightData.xxx}动态取值"}
+                {"name": "matchMode", "label": "匹配模式", "type": "select", "default": "first", "options": [
+                    {"value": "first", "label": "命中首条"},
+                    {"value": "all", "label": "全部命中"}
+                ]},
+                {"name": "conditions", "label": "判断条件", "type": "conditions", "default": []},
+                {"name": "defaultOutput", "label": "默认输出", "type": "string", "default": "onNoMatch"}
             ],
-            "inputs": [{"name": "checkSwitch", "label": "检查切换"}],
-            "outputs": [{"name": "onFlightSwitched", "label": "航班切换事件"}],
+            "inputs": [{"name": "check", "label": "触发判断"}],
+            "outputs": [{"name": "onNoMatch", "label": "未命中"}],
             "methods": []
         },
         {
             "id": "destroyer",
-            "name": "销毁组件",
+            "name": "销毁",
             "description": "销毁完成任务的实体",
             "category": "lifecycle",
             "icon": "delete",

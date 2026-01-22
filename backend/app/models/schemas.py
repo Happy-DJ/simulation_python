@@ -102,6 +102,7 @@ class ScenarioConfig(BaseModel):
     """Scenario configuration"""
     imageSourceId: Optional[str] = None
     components: List[ScenarioComponent] = []
+    baseData: Dict[str, Any] = {}
     simulationDuration: int = 86400  # 24 hours
     stepSize: int = 1  # 1 second
 

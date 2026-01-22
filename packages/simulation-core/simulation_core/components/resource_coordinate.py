@@ -11,6 +11,11 @@ class ResourceCoordinateComponent(BaseComponent):
         image_source_config = self.get_property("imageSourceConfig")
         if not image_source_config and self.context:
             image_source_config = self.context.get_shared("imageSourceConfig")
+        if not image_source_config and self.context:
+            base_key = self.get_property("baseDataKey", "imageSource")
+            base_data = self.context.get_shared(base_key)
+            if isinstance(base_data, dict):
+                image_source_config = base_data
         if image_source_config:
             self._load_resources(image_source_config)
             
