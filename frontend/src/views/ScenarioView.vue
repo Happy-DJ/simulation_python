@@ -1,0 +1,1672 @@
+<template>
+  <div class="scenario-page">
+    <!-- Top Navigation Bar -->
+    <div class="top-nav-bar">
+      <div class="nav-left">
+        <el-button text class="back-btn" @click="$router.push('/image-source')">
+          <el-icon><ArrowLeft /></el-icon>
+        </el-button>
+        
+        <!-- Scenario Manager Entry -->
+        <el-button 
+          class="scenario-selector-btn" 
+          @click="scenarioManagerVisible = true"
+          text 
+        >
+          <span class="scenario-name">{{ currentScenario?.name || '选择场景' }}</span>
+          <el-icon class="el-icon--right"><ArrowRight /></el-icon>
+        </el-button>
+      </div>
+      
+      <div class="nav-center">
+        <!-- Step Progress -->
+        <div class="step-progress">
+          <div class="step completed">
+            <div class="step-dot">
+              <el-icon><Check /></el-icon>
+            </div>
+            <span class="step-label">图源配置</span>
+          </div>
+          <div class="step-line"></div>
+          <div class="step active">
+            <div class="step-dot">2</div>
+            <span class="step-label">场景编辑</span>
+          </div>
+          <div class="step-line"></div>
+          <div class="step">
+            <div class="step-dot">3</div>
+            <span class="step-label">推演运行</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="nav-right">
+        <el-button @click="$router.push('/image-source')">
+          <el-icon><ArrowLeft /></el-icon> 上一步
+        </el-button>
+        <el-button @click="saveScenario">
+          <el-icon><Document /></el-icon> 保存
+        </el-button>
+        <el-button type="primary" @click="$router.push('/simulation')">
+          <el-icon><VideoPlay /></el-icon> 下一步
+        </el-button>
+      </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main-content">
+      <!-- Center Canvas Area -->
+      <div class="canvas-area">
+        <!-- Floating Component Library (Left) -->
+        <div class="floating-resource-panel" :class="{ collapsed: !resourcePanelVisible }">
+          <div class="panel-content" v-show="resourcePanelVisible">
+            <div class="panel-title">组件库</div>
+            <div class="panel-search">
+              <el-input v-model="componentSearch" placeholder="搜索组件..." size="small" clearable>
+                <template #prefix><el-icon><Search /></el-icon></template>
+              </el-input>
+            </div>
+            
+            <div class="library-content">
+              <el-collapse v-model="activeCollapseNames" class="component-collapse">
+                <el-collapse-item v-for="category in componentCategories" :key="category.key" :title="category.label" :name="category.key">
+                  <div class="category-items">
+                    <div
+                      v-for="comp in getCategoryComponents(category.key)"
+                      :key="comp.id"
+                      class="component-card"
+                      draggable="true"
+                      @dragstart="onDragStart($event, comp)"
+                      @dragend="onDragEnd"
+                    >
+                      <el-icon class="component-icon"><component :is="getIconForType(comp.id)" /></el-icon>
+                      <span class="component-name">{{ comp.name }}</span>
+                    </div>
+                  </div>
+                </el-collapse-item>
+              </el-collapse>
+            </div>
+
+            <!-- Scenario Selector Footer Removed -->
+          </div>
+        </div>
+        
+        <!-- Panel Toggle Button -->
+        <div class="panel-toggle-btn" :class="{ 'panel-open': resourcePanelVisible }" @click="resourcePanelVisible = !resourcePanelVisible">
+          <el-icon><component :is="resourcePanelVisible ? 'ArrowLeft' : 'ArrowRight'" /></el-icon>
+        </div>
+
+        <!-- LogicFlow Canvas -->
+        <div
+          class="logicflow-container"
+          ref="lfContainer"
+          @dragover.prevent
+          @drop="onDropNodeFromSidebar"
+        ></div>
+        
+        <!-- Canvas Info Overlay -->
+        <div class="canvas-info">
+          <span>X: {{ Math.round(cursorPosition.x) }}</span>
+          <span>Y: {{ Math.round(cursorPosition.y) }}</span>
+        </div>
+
+        <!-- Zoom Controls (Bottom Right) -->
+        <div class="zoom-controls">
+          <span class="zoom-value">{{ Math.round(canvasScale * 100) }}%</span>
+          <el-button text size="small" @click="zoom(1.2)">
+            <el-icon><ZoomIn /></el-icon>
+          </el-button>
+          <el-button text size="small" @click="zoom(1/1.2)">
+            <el-icon><ZoomOut /></el-icon>
+          </el-button>
+          <el-button text size="small" @click="resetZoom">
+            <el-icon><Refresh /></el-icon>
+          </el-button>
+        </div>
+      </div>
+
+      <!-- Property Drawer (Right) -->
+      <div class="drawer-wrapper">
+        <el-drawer
+          v-model="showPropertyDrawer"
+          :title="selectedNode ? '节点属性' : '连线属性'"
+          direction="rtl"
+          size="320px"
+          :modal="false"
+          :lock-scroll="false"
+          :append-to-body="false"
+          :with-header="true"
+          class="property-drawer"
+          modal-class="drawer-no-mask"
+        >
+          <el-tabs v-model="propertyTab" class="property-tabs">
+            <el-tab-pane name="basic" label="基础参数">
+              <div class="property-content" v-if="selectedNode">
+                <el-form label-position="top" size="small">
+                  <el-form-item label="节点ID">
+                    <el-input v-model="selectedNode.id" disabled />
+                  </el-form-item>
+                  <el-form-item label="名称">
+                    <el-input v-model="selectedNode.name" @change="updateNodeData" />
+                  </el-form-item>
+                  
+                  <el-divider>组件参数</el-divider>
+                  <template v-for="prop in getComponentProps(selectedNode.type)" :key="prop.name">
+                    <el-form-item :label="prop.label">
+                      <template #label>
+                        <span>{{ prop.label }}</span>
+                        <el-tooltip v-if="isDynamicParamField(prop)" content="支持 ${flightData.xxx}" placement="top">
+                          <el-icon class="ml-1 text-primary cursor-help"><InfoFilled /></el-icon>
+                        </el-tooltip>
+                      </template>
+                      <template v-if="prop.type === 'string'">
+                        <el-input v-model="selectedNode.properties[prop.name]" :placeholder="prop.default || ''" @change="updateNodeData"/>
+                      </template>
+                      <el-input-number v-else-if="prop.type === 'number'" v-model="selectedNode.properties[prop.name]" @change="updateNodeData" :controls="false" />
+                      <el-select v-else-if="prop.type === 'select'" v-model="selectedNode.properties[prop.name]" @change="updateNodeData">
+                        <el-option v-for="opt in prop.options || []" :key="opt.value" :label="opt.label" :value="opt.value" />
+                      </el-select>
+                      <template v-else-if="prop.type === 'component_ref'">
+                        <div class="ref-group">
+                          <el-select v-model="selectedNode.properties[prop.name].ref" placeholder="选择组件" @change="updateNodeData">
+                            <el-option v-for="n in getAvailableNodes(selectedNode.id)" :key="n.id" :label="n.name" :value="n.id" />
+                          </el-select>
+                          <el-input v-model="selectedNode.properties[prop.name].method" placeholder="方法名" @change="updateNodeData"/>
+                          <el-input v-model="selectedNode.properties[prop.name].paramsText" placeholder="参数 [ ]" @change="updateNodeData"/>
+                        </div>
+                      </template>
+                      <el-select v-else-if="prop.type === 'image_source_ref'" v-model="selectedNode.properties[prop.name]" @change="updateNodeData">
+                        <el-option v-for="img in imageStore.imageSources" :key="img.id" :label="img.name" :value="img.id" />
+                      </el-select>
+                      <el-upload v-else-if="prop.type === 'file'" :action="uploadUrl" :show-file-list="false" :on-success="(res: any) => onFileUploaded(prop.name, res)">
+                        <el-button size="small">{{ selectedNode.properties[prop.name] || '上传文件' }}</el-button>
+                      </el-upload>
+                    </el-form-item>
+                  </template>
+                </el-form>
+              </div>
+              <div class="property-content" v-else-if="selectedEdge">
+                <el-form label-position="top" size="small">
+                  <el-form-item label="源节点"><el-input :value="selectedEdge.sourceNodeId" disabled /></el-form-item>
+                  <el-form-item label="目标节点"><el-input :value="selectedEdge.targetNodeId" disabled /></el-form-item>
+                  <el-form-item label="输出端口">
+                    <el-select v-model="selectedEdge.outputPort" @change="updateEdgeConfig">
+                      <el-option v-for="out in getSourceOutputs(selectedEdge.sourceNodeId)" :key="out.name" :label="out.label" :value="out.name" />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item label="输入端口">
+                    <el-select v-model="selectedEdge.inputPort" @change="updateEdgeConfig">
+                      <el-option v-for="inp in getTargetInputs(selectedEdge.targetNodeId)" :key="inp.name" :label="inp.label" :value="inp.name" />
+                    </el-select>
+                  </el-form-item>
+                </el-form>
+              </div>
+            </el-tab-pane>
+            
+            <el-tab-pane name="advanced" label="高级设置" v-if="selectedNode">
+              <div class="property-content">
+                <el-form label-position="top" size="small">
+                  <el-divider>生命周期 Hooks</el-divider>
+                  <div class="hooks-section">
+                    <div v-for="hook in ['init', 'beforeExec', 'update', 'destroy']" :key="hook" class="hook-group">
+                      <div class="hook-label">{{ hookMap[hook] || hook }}</div>
+                      <div 
+                        v-for="(code, idx) in (selectedNode.properties.hooks?.[hook] || [])" 
+                        :key="idx" 
+                        class="hook-item"
+                        draggable="true"
+                        @dragstart="onHookDragStart($event, hook, idx)"
+                        @dragover.prevent
+                        @drop="onHookDrop($event, hook, idx)"
+                      >
+                        <div class="hook-drag-handle"><el-icon><Rank /></el-icon></div>
+                        <el-input v-model="selectedNode.properties.hooks[hook][idx]" placeholder="输入逻辑..." @change="updateNodeData">
+                          <template #append>
+                            <el-button @click="removeHook(hook, idx)"><el-icon><Delete /></el-icon></el-button>
+                          </template>
+                        </el-input>
+                      </div>
+                      <el-button size="small" style="width:100%" @click="addHook(hook)">
+                        <el-icon><Plus /></el-icon> 添加 Hook
+                      </el-button>
+                    </div>
+                  </div>
+                </el-form>
+              </div>
+            </el-tab-pane>
+            
+            <el-tab-pane name="dataMapping" label="数据映射" v-if="selectedNode">
+              <div class="property-content">
+                <el-empty description="暂无数据映射配置" :image-size="60" />
+              </div>
+            </el-tab-pane>
+          </el-tabs>
+          
+          <div class="drawer-footer">
+            <el-button @click="closePropertyPanel">关闭</el-button>
+            <el-button type="primary" @click="updateNodeData">应用更改</el-button>
+          </div>
+        </el-drawer>
+      </div>
+    </div>
+
+    <!-- Scenario Manager Dialog -->
+    <el-dialog v-model="scenarioManagerVisible" title="场景管理" width="800px" class="scenario-dialog">
+      <div class="scenario-mgr-layout">
+        <div class="mgr-sidebar">
+          <el-input v-model="scenarioSearch" placeholder="搜索场景..." size="small" clearable>
+            <template #prefix><el-icon><Search /></el-icon></template>
+          </el-input>
+          <el-scrollbar class="mgr-list">
+            <div 
+              v-for="s in filteredScenarios" 
+              :key="s.id" 
+              class="mgr-item" 
+              :class="{ active: currentScenario?.id === s.id }"
+              @click="onSelectScenario(s.id)"
+            >
+              <div class="mgr-name">{{ s.name }}</div>
+              <el-button type="danger" text size="small" @click.stop="removeScenario(s.id)">
+                <el-icon><Delete /></el-icon>
+              </el-button>
+            </div>
+          </el-scrollbar>
+          <el-button type="primary" class="new-scenario-btn" @click="openCreate">
+            <el-icon><Plus /></el-icon> 新建场景
+          </el-button>
+        </div>
+        <div class="mgr-detail" v-if="currentScenario">
+          <h3>{{ currentScenario.name }}</h3>
+          <p class="mgr-desc">{{ currentScenario.description || '无描述' }}</p>
+          <el-descriptions :column="1" border size="small">
+            <el-descriptions-item label="场景 ID">{{ currentScenario.id }}</el-descriptions-item>
+            <el-descriptions-item label="组件数量">{{ currentScenario.config?.components?.length || 0 }}</el-descriptions-item>
+            <el-descriptions-item label="关联图源">{{ currentScenarioImageSource || '未关联' }}</el-descriptions-item>
+          </el-descriptions>
+          <div class="mgr-actions">
+            <el-select v-model="currentScenarioImageSource" placeholder="选择图源" @change="onImageSourceChange">
+              <el-option v-for="img in imageStore.imageSources" :key="img.id" :label="img.name" :value="img.id" />
+            </el-select>
+          </div>
+        </div>
+        <div class="mgr-detail empty" v-else>
+          <el-empty description="选择一个场景查看详情" />
+        </div>
+      </div>
+    </el-dialog>
+
+    <!-- Create Scenario Dialog -->
+    <el-dialog v-model="createDialog" title="新建场景" width="420px">
+      <el-form :model="form" label-position="top">
+        <el-form-item label="场景名称" required>
+          <el-input v-model="form.name" placeholder="请输入场景名称" />
+        </el-form-item>
+        <el-form-item label="描述">
+          <el-input v-model="form.description" type="textarea" :rows="3" placeholder="可选描述信息" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="createDialog=false">取消</el-button>
+        <el-button type="primary" @click="createScenario">创建</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- Ghost Element for Dragging -->
+    <div ref="dragGhost" class="drag-ghost">
+      <div class="ghost-icon"><el-icon><component :is="ghostIcon" /></el-icon></div>
+      <div class="ghost-text">{{ ghostText }}</div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted, ref, reactive, computed, watch, createApp, shallowRef } from "vue"
+import { ElMessage } from "element-plus"
+import * as ElementPlusIconsVue from "@element-plus/icons-vue"
+import { 
+  Check, ZoomIn, ZoomOut, Refresh, Collection, Menu, Grid, InfoFilled, Close, Search, 
+  Delete, Document, Ship, Location, Connection, Switch, Rank, Monitor, VideoPlay,
+  ArrowRight, ArrowLeft, Plus, DataLine, TrendCharts, Setting
+} from "@element-plus/icons-vue"
+import LogicFlow, { HtmlNode, RectNodeModel, PolylineEdge, PolylineEdgeModel, h } from "@logicflow/core"
+import "@logicflow/core/dist/style/index.css"
+import { useScenarioStore } from "@/stores/scenario"
+import { useImageSourceStore } from "@/stores/imageSource"
+import CustomNode from "@/components/CustomNode.vue"
+
+// New state for UI
+const componentSearch = ref("")
+const propertyTab = ref("basic")
+const cursorPosition = reactive({ x: 0, y: 0 })
+const resourcePanelVisible = ref(true)
+const activeCollapseNames = ref(['flow', 'entity', 'algorithm', 'data'])
+
+// Component categories configuration
+const componentCategories = [
+  { key: 'flow', label: '流程组件', color: 'rgba(24, 144, 255, 0.2)' },
+  { key: 'entity', label: '实体组件', color: 'rgba(82, 196, 26, 0.2)' },
+  { key: 'algorithm', label: '算法组件', color: 'rgba(250, 140, 22, 0.2)' },
+  { key: 'data', label: '数据组件', color: 'rgba(114, 46, 209, 0.2)' },
+]
+
+const expandedComponentCategories = reactive<Record<string, boolean>>({
+  flow: true,
+  entity: true,
+  algorithm: true,
+  data: true,
+})
+
+const toggleComponentCategory = (key: string) => {
+  expandedComponentCategories[key] = !expandedComponentCategories[key]
+}
+
+const getCategoryComponents = (categoryKey: string) => {
+  // Map components to categories based on their type
+  const categoryMap: Record<string, string[]> = {
+    flow: ['condition_judgment', 'loop_execution', 'flight_switcher'],
+    entity: ['entity_generator', 'flight_generator', 'entity_destroyer', 'destroyer', 'entity_update', 'aircraft_generator'],
+    algorithm: ['path_planning', 'pathfinder', 'path_follower', 'collision_detection', 'state_update', 'runway_manager', 'stand_manager', 'gate_manager'],
+    data: ['static_data', 'api_call', 'initialization', 'flight_data_source', 'csv_data_source', 'resource_coordinate'],
+  }
+  const ids = categoryMap[categoryKey] || []
+  // Also include any components that match the category key loosely if not explicitly mapped? No, strictly map for now.
+  return components.value.filter(c => ids.includes(c.id))
+}
+
+// --- LogicFlow Custom Vue Node ---
+class VueComponentNode extends HtmlNode {
+  private app: any = null;
+  private container: HTMLDivElement | null = null;
+  
+  setHtml(rootEl: HTMLElement) {
+    // Cleanup previous instance to prevent memory leak
+    if (this.app) {
+      this.app.unmount();
+      this.app = null;
+    }
+    if (this.container) {
+      this.container.remove();
+    }
+    
+    const div = document.createElement('div');
+    div.style.width = '100%';
+    div.style.height = 'auto';
+    div.style.minHeight = '94px';
+    this.container = div;
+    rootEl.appendChild(div);
+
+    // Pass properties to Vue component
+    this.app = createApp(CustomNode, {
+      properties: this.props.model.properties,
+      type: this.props.model.type,
+      isSelected: this.props.model.isSelected
+    });
+    
+    // Register all icons used in CustomNode.vue iconMap
+    // These must be registered as components since CustomNode uses <component :is="iconComponent" />
+    const iconComponents = {
+      Collection, Document, Ship, Location, Connection, Switch, Delete,
+      DataLine, TrendCharts, Setting, Refresh, Monitor
+    };
+    for (const [name, component] of Object.entries(iconComponents)) {
+      this.app.component(name, component);
+    }
+    
+    this.app.mount(div);
+    
+    // Auto-adjust height after mount
+    requestAnimationFrame(() => {
+      this.updateNodeHeight(div);
+    });
+  }
+  
+  private updateNodeHeight(container: HTMLDivElement) {
+    const contentHeight = container.scrollHeight || container.offsetHeight;
+    const minHeight = 94; // 70px min content + 24px padding (12px top + 12px bottom)
+    if (contentHeight > 0) {
+      const newHeight = Math.max(contentHeight, minHeight);
+      if (newHeight !== this.props.model.height) {
+        this.props.model.setProperties({ _contentHeight: newHeight });
+        this.props.model.height = newHeight;
+        // Update the root element height
+        const rootEl = container.parentElement;
+        if (rootEl) {
+          rootEl.style.height = `${newHeight}px`;
+        }
+      }
+    }
+  }
+}
+
+class VueComponentModel extends RectNodeModel {
+  initNodeData(data: any) {
+    super.initNodeData(data);
+    this.width = 200;
+    // Use stored content height or default (94 = 70px min content + 24px padding)
+    this.height = data.properties?._contentHeight || 94;
+    this.text.editable = false; // Disable default text editing
+  }
+  
+  getNodeStyle() {
+    const style = super.getNodeStyle();
+    style.stroke = "transparent"; // Managed by Vue component
+    style.fill = "transparent";
+    return style;
+  }
+}
+
+// --- Custom Glow Edge ---
+class GlowEdgeModel extends PolylineEdgeModel {
+  initEdgeData(data: any) {
+    super.initEdgeData(data);
+    this.offset = 20; // Orthogonal routing offset
+  }
+  
+  getEdgeStyle() {
+    const style = super.getEdgeStyle();
+    style.stroke = '#409eff'; // Use visible stroke for better performance
+    style.strokeWidth = 2;
+    return style;
+  }
+}
+
+class GlowEdgeView extends PolylineEdge {
+  // Use default rendering for better performance
+  // The glow effect is achieved via CSS instead of multiple SVG paths
+}
+
+// --- Stores & Refs ---
+const scenarioStore = useScenarioStore()
+const imageStore = useImageSourceStore()
+const lfContainer = ref<HTMLDivElement | null>(null)
+const lfInstance = ref<LogicFlow | null>(null)
+const dragGhost = ref<HTMLDivElement | null>(null)
+
+// State
+const selectedNode = ref<any>(null)
+const selectedEdge = ref<any>(null)
+const currentScenario = ref<any>(null)
+const currentScenarioImageSource = ref<string | undefined>(undefined)
+const scenarioManagerVisible = ref(false)
+const createDialog = ref(false)
+const form = reactive({ name: "", description: "" })
+const canvasScale = ref(1)
+const scaleOptions = [0.5, 0.75, 1, 1.25, 1.5]
+const components = computed(() => scenarioStore.components)
+const scenarioSearch = ref("")
+const registeredNodeTypes = new Set<string>()
+
+// Drag State
+const ghostIcon = shallowRef(Collection)
+const ghostText = ref("Component")
+
+// Filtered Scenarios
+const filteredScenarios = computed(() => {
+  if (!scenarioSearch.value) return scenarioStore.scenarios
+  return scenarioStore.scenarios.filter((s) => s.name.includes(scenarioSearch.value))
+})
+
+// Icons Mapping - synced with CustomNode.vue iconMap
+const getIconForType = (type: string) => {
+  const map: Record<string, any> = {
+    // Data sources
+    flight_data_source: Document,
+    csv_data_source: DataLine,
+    static_data: Document,
+    api_call: Connection,
+    initialization: Setting,
+    // Entity components
+    flight_generator: Ship,
+    aircraft_generator: Ship,
+    entity_generator: Ship,
+    entity_destroyer: Delete,
+    entity_update: Setting,
+    destroyer: Delete,
+    // Algorithm components
+    runway_manager: Location,
+    stand_manager: Location,
+    gate_manager: Location,
+    path_follower: Connection,
+    pathfinder: Connection,
+    path_planning: Connection,
+    collision_detection: Monitor,
+    state_update: Setting,
+    resource_coordinate: Location,
+    // Flow components
+    condition_judgment: Switch,
+    loop_execution: Refresh,
+    flight_switcher: Switch,
+    // Output components
+    custom_logic: Setting,
+    statistics_collector: TrendCharts,
+    result_writer: Document,
+  }
+  return map[type] || Collection
+}
+
+const hookMap: Record<string, string> = {
+   init: '初始化 (init)',
+   beforeExec: '执行前 (beforeExec)',
+   update: '更新 (update)',
+   destroy: '销毁 (destroy)'
+}
+
+const parseParamsText = (paramsText: string) => {
+  if (!paramsText) return []
+  try {
+    const parsed = JSON.parse(paramsText)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+// Property Drawer Control
+const showPropertyDrawer = computed({
+  get: () => !!(selectedNode.value || selectedEdge.value),
+  set: (val) => {
+    if (!val) closePropertyPanel()
+  }
+})
+
+// --- Actions ---
+
+const zoom = (factor: number) => {
+  if (!lfInstance.value) return
+  canvasScale.value = Math.min(Math.max(canvasScale.value * factor, 0.2), 3)
+  lfInstance.value.zoom(canvasScale.value)
+}
+
+const resetZoom = () => {
+  if (!lfInstance.value) return
+  canvasScale.value = 1
+  lfInstance.value.zoom(1)
+}
+
+const openCreate = () => {
+  form.name = ""
+  form.description = ""
+  createDialog.value = true
+}
+
+const createScenario = async () => {
+  if (!form.name) return ElMessage.warning("请输入场景名称")
+  const res = await scenarioStore.createScenario({ name: form.name, description: form.description })
+  createDialog.value = false
+  onSelectScenario(res.id)
+  scenarioManagerVisible.value = false
+  ElMessage.success("创建成功")
+}
+
+const removeScenario = async (id: string) => {
+  await scenarioStore.deleteScenario(id)
+  if (currentScenario.value?.id === id) {
+    currentScenario.value = null
+    lfInstance.value?.clearData()
+  }
+}
+
+const onSelectScenario = (id: string) => {
+  const s = scenarioStore.scenarios.find((i) => i.id === id)
+  if (s) {
+    currentScenario.value = JSON.parse(JSON.stringify(s))
+    currentScenarioImageSource.value = s.imageSourceId
+    // Normalize data
+    const nodes = currentScenario.value.config?.components || []
+    nodes.forEach((comp: any) => {
+       normalizeComponentRefs(comp.properties || {}, comp.type)
+       // Ensure hooks structure
+       if (!comp.properties) comp.properties = {}
+       if (!comp.properties.hooks) comp.properties.hooks = { init: [], beforeExec: [], update: [], destroy: [] }
+    })
+    loadScenarioToLf(currentScenario.value)
+    scenarioManagerVisible.value = false
+  }
+}
+
+const onImageSourceChange = () => {
+   if (currentScenario.value) {
+      currentScenario.value.imageSourceId = currentScenarioImageSource.value
+   }
+}
+
+const closePropertyPanel = () => {
+   selectedNode.value = null
+   selectedEdge.value = null
+   if (lfInstance.value) {
+      lfInstance.value.graphModel.clearSelectElements()
+   }
+}
+
+// --- Drag & Drop ---
+
+const onDragStart = (e: DragEvent, comp: any) => {
+  const data = JSON.stringify({ type: comp.id, name: comp.name })
+  e.dataTransfer?.setData("text/plain", data)
+  
+  // Set Ghost
+  ghostText.value = comp.name
+  ghostIcon.value = getIconForType(comp.id)
+  if (dragGhost.value) {
+     e.dataTransfer?.setDragImage(dragGhost.value, 20, 20)
+  }
+}
+
+const onDragEnd = () => {
+   // Cleanup if needed
+}
+
+const onDropNodeFromSidebar = (e: DragEvent) => {
+  e.preventDefault()
+  const data = e.dataTransfer?.getData("text/plain")
+  if (!data) return
+  const rect = lfContainer.value?.getBoundingClientRect()
+  const payload = JSON.parse(data)
+  
+  onDropNode({
+    ...payload,
+    x: rect ? e.clientX - rect.left : 200,
+    y: rect ? e.clientY - rect.top : 200,
+  })
+}
+
+const onDropNode = (payload: any) => {
+  const id = `${payload.type}_${Date.now()}`
+  const properties: Record<string, any> = {
+    name: payload.name || payload.type,
+    type: payload.type,
+    hooks: { init: [], beforeExec: [], update: [], destroy: [] }
+  }
+  normalizeComponentRefs(properties, payload.type)
+  
+  lfInstance.value?.addNode({
+    id,
+    type: payload.type,
+    x: payload.x,
+    y: payload.y,
+    properties,
+  })
+}
+
+const onHookDragStart = (e: DragEvent, hookType: string, index: number) => {
+   e.dataTransfer?.setData("text/plain", JSON.stringify({ hookType, index }))
+   e.dataTransfer!.effectAllowed = "move"
+}
+
+const onHookDrop = (e: DragEvent, targetHookType: string, targetIndex: number) => {
+   const data = e.dataTransfer?.getData("text/plain")
+   if (!data) return
+   try {
+      const { hookType, index } = JSON.parse(data)
+      if (hookType !== targetHookType) return // Prevent dragging between different hooks for now
+      
+      const hooks = selectedNode.value.properties.hooks[hookType]
+      const item = hooks[index]
+      hooks.splice(index, 1)
+      hooks.splice(targetIndex, 0, item)
+      updateNodeData()
+   } catch (err) {
+      console.error(err)
+   }
+}
+
+// --- Hooks Management ---
+const addHook = (type: string) => {
+   if (!selectedNode.value.properties.hooks) selectedNode.value.properties.hooks = {}
+   if (!selectedNode.value.properties.hooks[type]) selectedNode.value.properties.hooks[type] = []
+   selectedNode.value.properties.hooks[type].push("")
+   updateNodeData()
+}
+
+const removeHook = (type: string, idx: number) => {
+   selectedNode.value.properties.hooks[type].splice(idx, 1)
+   updateNodeData()
+}
+
+const updateNodeData = () => {
+   if (!lfInstance.value || !selectedNode.value) return
+   // Update the LogicFlow model
+   lfInstance.value.setProperties(selectedNode.value.id, {
+      ...selectedNode.value.properties
+   })
+   // Also trigger re-render of Vue node if needed by updating 'name' in properties
+}
+
+const updateEdgeConfig = () => {
+   if (!selectedEdge.value || !lfInstance.value) return
+   const edgeModel = lfInstance.value.getEdgeModelById(selectedEdge.value.id)
+   if (edgeModel) {
+      edgeModel.updateText(selectedEdge.value.outputPort || 'output')
+      edgeModel.setProperties({
+         outputPort: selectedEdge.value.outputPort,
+         inputPort: selectedEdge.value.inputPort
+      })
+   }
+}
+
+const saveScenario = async () => {
+  if (!currentScenario.value || !lfInstance.value) return
+  const data = lfInstance.value.getGraphData()
+
+  const nodes = (data.nodes || []).map((n: any) => {
+    const props = n.properties || {}
+    Object.values(props).forEach((prop: any) => {
+      if (prop && typeof prop === "object" && "paramsText" in prop) {
+        prop.params = parseParamsText(prop.paramsText)
+        delete prop.paramsText
+      }
+    })
+
+    if (!props.hooks) props.hooks = { init: [], beforeExec: [], update: [], destroy: [] }
+
+    return {
+      id: n.id,
+      type: n.type,
+      name: props.name || n.text?.value || n.type,
+      position: { x: n.x, y: n.y },
+      properties: props,
+      connections: [],
+    }
+  })
+
+  ;(data.edges || []).forEach((e: any) => {
+    const source = nodes.find((n: any) => n.id === e.sourceNodeId)
+    if (source) {
+      source.connections = source.connections || []
+      source.connections.push({
+        output: e.properties?.outputPort || e.text?.value || e.text || "output",
+        target: e.targetNodeId,
+        input: e.properties?.inputPort || "onInput",
+      })
+    }
+  })
+
+  nodes.forEach((node: any) => {
+    normalizeComponentRefs(node.properties, node.type)
+  })
+
+  const payload = {
+    name: currentScenario.value.name,
+    description: currentScenario.value.description,
+    imageSourceId: currentScenarioImageSource.value,
+    config: {
+      ...currentScenario.value.config,
+      imageSourceId: currentScenarioImageSource.value,
+      components: nodes,
+    },
+  }
+
+  await scenarioStore.updateScenario(currentScenario.value.id, payload)
+  ElMessage.success("已保存")
+  await scenarioStore.fetchScenarios()
+}
+
+// --- Utils ---
+const getComponentProps = (type: string) => {
+  const comp = components.value.find((c) => c.id === type)
+  return comp?.properties || []
+}
+
+const getSourceOutputs = (nodeId: string) => {
+  if (!lfInstance.value) return []
+  const data = lfInstance.value.getGraphData()
+  const node = (data.nodes || []).find((n: any) => n.id === nodeId)
+  if (!node) return []
+  const comp = components.value.find((c) => c.id === node.type)
+  return comp?.outputs || [{ name: 'output', label: '默认输出' }]
+}
+
+const getTargetInputs = (nodeId: string) => {
+  if (!lfInstance.value) return []
+  const data = lfInstance.value.getGraphData()
+  const node = (data.nodes || []).find((n: any) => n.id === nodeId)
+  if (!node) return []
+  const comp = components.value.find((c) => c.id === node.type)
+  return comp?.inputs || [{ name: 'onInput', label: '默认输入' }]
+}
+
+const getAvailableNodes = (excludeId: string) => {
+   if (!lfInstance.value) return []
+   return lfInstance.value.getGraphData().nodes
+      .filter((n: any) => n.id !== excludeId)
+      .map((n: any) => ({
+         id: n.id,
+         name: n.properties?.name || n.text?.value || n.type
+      }))
+}
+
+const isDynamicParamField = (prop: any) => {
+   return ['positionParam', 'targetParam', 'matchField'].includes(prop.name) || prop.description?.includes('${flightData.')
+}
+
+const onFileUploaded = (propName: string, res: any) => {
+   if (selectedNode.value && res?.filePath) {
+      selectedNode.value.properties[propName] = res.filePath
+      updateNodeData()
+      ElMessage.success("上传成功")
+   }
+}
+
+// Reuse existing helpers
+const normalizeComponentRefs = (props: Record<string, any>, componentId: string) => {
+   if (!props.hooks) props.hooks = { init: [], beforeExec: [], update: [], destroy: [] }
+   const comp = components.value.find((c) => c.id === componentId)
+   if (!comp) return
+   comp.properties?.forEach((prop: any) => {
+     if (prop.type !== "component_ref") return
+     const existing = props[prop.name]
+     if (existing && typeof existing === "object" && "ref" in existing) {
+         if (!("paramsText" in existing)) {
+           existing.paramsText = JSON.stringify(existing.params || [])
+         }
+         if (!("method" in existing) || existing.method === undefined) {
+           existing.method = prop.default?.method || ""
+         }
+         if (!("params" in existing)) {
+           existing.params = prop.default?.params || []
+         }
+     } else {
+        props[prop.name] = {
+           ref: "",
+           method: prop.default?.method || "",
+           params: prop.default?.params || [],
+           paramsText: JSON.stringify(prop.default?.params || [])
+        }
+     }
+   })
+}
+
+// --- LogicFlow Init ---
+
+const registerComponentNodes = () => {
+  if (!lfInstance.value) return
+  components.value.forEach((comp: any) => {
+    if (!comp?.id || registeredNodeTypes.has(comp.id)) return
+    
+    // Register as Vue Node
+    lfInstance.value?.register({
+      type: comp.id,
+      view: VueComponentNode,
+      model: VueComponentModel,
+    })
+    registeredNodeTypes.add(comp.id)
+  })
+}
+
+const initLogicFlow = () => {
+  if (!lfContainer.value) return
+  const lf = new LogicFlow({
+     container: lfContainer.value,
+     grid: {
+        size: 20,
+        visible: true,
+        type: 'dot',
+        config: {
+           color: 'rgba(100, 116, 139, 0.5)', // Visible slate-colored dots
+           thickness: 2
+        }
+     },
+     background: {
+        backgroundColor: '#0f172a', // Use backgroundColor per LogicFlow docs
+     },
+     edgeType: 'glow-edge' // Use custom edge by default
+  })
+  
+  // Register custom edge
+  lf.register({
+     type: 'glow-edge',
+     view: GlowEdgeView,
+     model: GlowEdgeModel
+  })
+  
+  lf.on("node:click", ({ data, isSelected }) => {
+     selectedEdge.value = null
+     selectedNode.value = { ...data } // Copy
+     // Refresh refs
+     normalizeComponentRefs(selectedNode.value.properties, selectedNode.value.type)
+  })
+  
+  lf.on("edge:click", ({ data }) => {
+     selectedNode.value = null
+     selectedEdge.value = {
+        id: data.id,
+        sourceNodeId: data.sourceNodeId,
+        targetNodeId: data.targetNodeId,
+        outputPort: data.properties?.outputPort || data.text?.value || 'output',
+        inputPort: data.properties?.inputPort || 'onInput'
+     }
+  })
+  
+  lf.on("blank:click", () => {
+     closePropertyPanel()
+  })
+  
+  // Mouse Move for Coordinates
+  lf.on("blank:mousemove", ({ e }: any) => {
+     // LogicFlow mouse event
+     const point = lf.getPointByClient(e.clientX, e.clientY)
+     cursorPosition.x = point.x
+     cursorPosition.y = point.y
+  })
+
+  lfInstance.value = lf
+}
+
+const loadScenarioToLf = (scenario: any) => {
+  if (!lfInstance.value) return
+  const nodes = scenario.config?.components?.map((c: any) => {
+      const props = c.properties || {}
+      normalizeComponentRefs(props, c.type)
+      if (!props.hooks) props.hooks = { init: [], beforeExec: [], update: [], destroy: [] }
+      return {
+        id: c.id,
+        type: c.type,
+        x: c.position?.x || 200,
+        y: c.position?.y || 200,
+        properties: props,
+      }
+  }) || []
+  
+  const edges = (scenario.config?.components || []).flatMap((c: any) => 
+     (c.connections || []).map((conn: any, i: number) => ({
+        id: `${c.id}_edge_${i}`,
+        type: 'glow-edge', // Use glow-edge
+        sourceNodeId: c.id,
+        targetNodeId: conn.target,
+        text: conn.output,
+        properties: { outputPort: conn.output, inputPort: conn.input || 'onInput' }
+     }))
+  ) || []
+
+  lfInstance.value.render({ nodes, edges })
+}
+
+// --- Lifecycle ---
+const initData = async () => {
+  await Promise.all([scenarioStore.fetchScenarios(), scenarioStore.fetchComponents(), imageStore.fetchImageSources()])
+  registerComponentNodes()
+  if (scenarioStore.scenarios.length > 0) {
+    onSelectScenario(scenarioStore.scenarios[0].id)
+  }
+}
+
+watch(components, registerComponentNodes)
+
+onMounted(() => {
+  initLogicFlow()
+  initData()
+})
+</script>
+
+<style>
+/* Global styles for LogicFlow edges - simplified for performance */
+.lf-polyline-edge path {
+  filter: drop-shadow(0 0 3px rgba(24, 144, 255, 0.5));
+}
+</style>
+
+<style scoped>
+/* Page Layout */
+.scenario-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--app-bg-color);
+  color: var(--text-color);
+}
+
+/* Top Navigation Bar */
+.top-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+  padding: 0 20px;
+  background: var(--header-bg);
+  border-bottom: 1px solid var(--border-color);
+  flex-shrink: 0;
+  z-index: 100;
+}
+
+.nav-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.back-btn {
+  font-size: 18px;
+  color: var(--text-color-secondary);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand-icon {
+  font-size: 24px;
+  color: var(--primary-color);
+}
+
+.brand-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--primary-color);
+  letter-spacing: 1px;
+}
+
+.nav-center {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+}
+
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.scenario-selector-btn {
+  font-weight: 500;
+  color: var(--text-color);
+  padding: 4px 8px;
+  height: 32px;
+  border-radius: 6px;
+  transition: all 0.2s;
+}
+
+.scenario-selector-btn:hover {
+  background: var(--hover-bg);
+  color: var(--primary-color);
+}
+
+.scenario-name {
+  font-size: 14px;
+}
+
+/* Step Progress */
+.step-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--border-color);
+  color: var(--text-color-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.step.active .step-dot {
+  background: var(--primary-color);
+  color: #fff;
+}
+
+.step.completed .step-dot {
+  background: var(--success-color, #67c23a);
+  color: #fff;
+}
+
+.step-label {
+  font-size: 13px;
+  color: var(--text-color-secondary);
+}
+
+.step.active .step-label {
+  color: var(--primary-color);
+  font-weight: 500;
+}
+
+.step-line {
+  width: 40px;
+  height: 2px;
+  background: var(--border-color);
+}
+
+/* Main Content */
+.main-content {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Canvas Area */
+.canvas-area {
+  flex: 1;
+  position: relative;
+  height: 100%;
+  min-height: 0; /* Allow flex shrinking for proper absolute child bounds */
+  background: #0f172a; /* Dark background */
+  overflow: hidden;
+}
+
+.logicflow-container {
+  width: 100%;
+  height: 100%;
+  background-color: #0f172a; /* Ensure dark background */
+}
+
+/* Override LogicFlow internal background to ensure dark theme */
+.logicflow-container :deep(.lf-background) {
+  background-color: #0f172a !important;
+}
+
+.logicflow-container :deep(.lf-grid) {
+  background-image: radial-gradient(circle, rgba(100, 116, 139, 0.5) 1px, transparent 1px) !important;
+  background-size: 20px 20px !important;
+}
+
+/* Floating Resource Panel */
+.floating-resource-panel {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  bottom: 16px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  transition: all 0.3s ease;
+  height: auto;
+  max-height: calc(100% - 32px); /* parent height - margins */
+}
+
+.floating-resource-panel.collapsed {
+  left: -260px;
+}
+
+.panel-content {
+  width: 240px;
+  max-height: 100%;
+  min-height: 0;
+  background: rgba(15, 23, 42, 0.95);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.panel-title {
+  padding: 12px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary-color);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  border-bottom: 1px solid var(--border-color);
+  flex-shrink: 0;
+}
+
+.panel-search {
+  padding: 8px 12px;
+  flex-shrink: 0;
+  border-bottom: 1px solid rgba(71, 85, 105, 0.3);
+}
+
+.library-content {
+  flex: 1;
+  min-height: 0; /* Allow flex shrinking */
+  overflow-y: overlay;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+
+@supports not (overflow-y: overlay) {
+  .library-content {
+    overflow-y: auto;
+  }
+}
+
+/* Scrollbar styling - only visible on hover/scroll */
+.library-content::-webkit-scrollbar {
+  width: 6px;
+}
+
+.library-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.library-content::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 3px;
+  transition: background 0.3s ease;
+}
+
+.library-content:hover::-webkit-scrollbar-thumb,
+.library-content:focus-within::-webkit-scrollbar-thumb,
+.library-content:active::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.4);
+}
+
+.library-content::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.5);
+}
+
+/* Component Collapse - Match ImageSourceView resource-collapse style */
+.component-collapse {
+  border: none;
+  --el-collapse-header-bg-color: transparent;
+  --el-collapse-content-bg-color: transparent;
+}
+
+.component-collapse :deep(.el-collapse-item__header) {
+  background: transparent;
+  border-bottom: 1px solid rgba(71, 85, 105, 0.3);
+  color: var(--text-color-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 0 16px;
+  height: 36px;
+  line-height: 36px;
+}
+
+.component-collapse :deep(.el-collapse-item__header:hover) {
+  color: var(--primary-color);
+}
+
+.component-collapse :deep(.el-collapse-item__header.is-active) {
+  color: var(--primary-color);
+}
+
+.component-collapse :deep(.el-collapse-item__wrap) {
+  background: transparent;
+  border-bottom: none;
+}
+
+.component-collapse :deep(.el-collapse-item__content) {
+  padding: 8px 12px 12px 12px;
+  background: transparent;
+}
+
+.category-items {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.component-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 6px;
+  background: rgba(30, 41, 59, 0.6);
+  border: 1px solid rgba(71, 85, 105, 0.4);
+  border-radius: 6px;
+  cursor: grab;
+  transition: all 0.2s ease;
+  min-height: 60px;
+}
+
+.component-card:hover {
+  border-color: var(--primary-color);
+  background: rgba(24, 144, 255, 0.1);
+  box-shadow: 0 0 12px rgba(24, 144, 255, 0.2);
+  transform: translateY(-1px);
+}
+
+.component-card:active {
+  cursor: grabbing;
+  transform: scale(0.98);
+}
+
+.component-icon {
+  font-size: 22px;
+  color: var(--text-color-secondary);
+  margin-bottom: 4px;
+  transition: color 0.2s;
+}
+
+.component-card:hover .component-icon {
+  color: var(--primary-color);
+}
+
+.component-name {
+  font-size: 10px;
+  color: var(--text-color-secondary);
+  text-align: center;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+/* Panel Toggle Button */
+.panel-toggle-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  left: 0;
+  z-index: 101;
+  width: 20px;
+  height: 60px;
+  background: rgba(15, 23, 42, 0.95);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-color);
+  border-left: none;
+  border-radius: 0 8px 8px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--text-color-secondary);
+  transition: all 0.3s ease;
+}
+
+.panel-toggle-btn.panel-open {
+  left: 256px; /* 16px margin + 240px width */
+}
+
+.panel-toggle-btn:hover {
+  color: var(--primary-color);
+  background: rgba(24, 144, 255, 0.1);
+}
+
+/* Zoom Controls (Bottom Right) */
+.zoom-controls {
+  position: absolute;
+  bottom: 16px;
+  right: 16px; /* Moved to right */
+  left: auto; /* Clear left if it was there */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  background: rgba(15, 23, 42, 0.9);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  z-index: 90;
+}
+
+.zoom-value {
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  font-family: monospace;
+  min-width: 40px;
+  text-align: center;
+  margin-right: 8px;
+}
+
+/* Canvas Info Overlay */
+.canvas-info {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  display: flex;
+  gap: 16px;
+  padding: 6px 12px;
+  background: rgba(15, 23, 42, 0.9);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  font-size: 11px;
+  font-family: monospace;
+  color: var(--text-color-secondary);
+}
+
+/* Zoom Controls Removed */
+
+/* Property Drawer Styles */
+:deep(.property-drawer) {
+  background: var(--panel-bg-color) !important;
+  border-left: 1px solid var(--border-color) !important;
+}
+
+:deep(.el-drawer__header) {
+  margin-bottom: 0;
+  padding: 16px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+:deep(.el-drawer__body) {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.property-tabs {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+:deep(.el-tabs__header) {
+  margin: 0;
+  padding: 0 16px;
+  background: var(--panel-bg-color);
+}
+
+:deep(.el-tabs__content) {
+  flex: 1;
+  overflow: auto;
+}
+
+.property-content {
+  padding: 16px;
+}
+
+.drawer-footer {
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+  border-top: 1px solid var(--border-color);
+  background: var(--panel-bg-color);
+}
+
+.drawer-footer .el-button {
+  flex: 1;
+}
+
+/* Hooks Section (Existing) */
+.hooks-section {
+  margin-top: 12px;
+}
+
+.hook-group {
+  margin-bottom: 16px;
+  background: var(--card-bg);
+  padding: 12px;
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+}
+
+.hook-label {
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  margin-bottom: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-weight: 600;
+}
+
+.hook-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.hook-drag-handle {
+  cursor: grab;
+  color: var(--text-color-secondary);
+  display: flex;
+  align-items: center;
+  transition: color 0.2s;
+}
+
+.hook-drag-handle:hover {
+  color: var(--primary-color);
+}
+
+/* Scenario Manager Dialog (Existing) */
+.scenario-mgr-layout {
+  display: flex;
+  height: 400px;
+  gap: 20px;
+}
+
+/* Dark theme fix: Scenario dialog descriptions styling */
+:global(.scenario-dialog .el-descriptions) {
+  --el-descriptions-item-bordered-label-background: var(--card-bg, rgba(30, 41, 59, 0.6));
+}
+
+:global(.scenario-dialog .el-descriptions__label) {
+  background-color: var(--card-bg, rgba(30, 41, 59, 0.6));
+  color: var(--text-color-secondary, #94A3B8);
+  border-color: var(--border-color, #334155);
+}
+
+:global(.scenario-dialog .el-descriptions__content) {
+  background-color: transparent;
+  color: var(--text-color, #F1F5F9);
+  border-color: var(--border-color, #334155);
+}
+
+:global(.scenario-dialog .el-descriptions__body) {
+  background-color: transparent;
+}
+
+:global(.scenario-dialog .el-descriptions .el-descriptions__cell) {
+  border-color: var(--border-color, #334155) !important;
+}
+
+.mgr-sidebar {
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border-color);
+  padding-right: 20px;
+}
+
+.mgr-list {
+  flex: 1;
+  margin-top: 12px;
+}
+
+.mgr-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  margin-bottom: 4px;
+  transition: all 0.2s;
+}
+
+.mgr-item:hover {
+  background: var(--hover-bg);
+}
+
+.mgr-item.active {
+  background: var(--active-bg);
+  color: var(--primary-color);
+}
+
+.mgr-name {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.mgr-detail {
+  flex: 1;
+  padding: 10px;
+}
+
+.mgr-detail.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mgr-desc {
+  color: var(--text-color-secondary);
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+
+.mgr-actions {
+  margin-top: 16px;
+}
+
+.new-scenario-btn {
+  width: 100%;
+  margin-top: 12px;
+}
+
+/* Ghost */
+.drag-ghost {
+  position: absolute;
+  top: -9999px;
+  left: -9999px;
+  background: rgba(15, 23, 42, 0.95);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--primary-color);
+  padding: 12px 16px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-color);
+  z-index: 1000;
+  box-shadow: 0 8px 24px rgba(24, 144, 255, 0.3);
+}
+
+.ref-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Utility */
+.ml-1 { margin-left: 4px; }
+.ml-auto { margin-left: auto; }
+.text-primary { color: var(--primary-color); }
+.cursor-help { cursor: help; }
+
+/* Drawer wrapper to prevent overlay blocking canvas interactions */
+.drawer-wrapper {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2000;
+}
+.drawer-wrapper :deep(.el-overlay) {
+  position: absolute;
+  background-color: transparent !important;
+  pointer-events: none !important;
+}
+.drawer-wrapper :deep(.el-drawer) {
+  pointer-events: auto;
+}
+
+/* Drawer no-mask overlay style */
+:deep(.drawer-no-mask) {
+  pointer-events: none !important;
+  background: transparent !important;
+}
+</style>

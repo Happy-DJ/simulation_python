@@ -1,0 +1,259 @@
+<template>
+  <div class="custom-node-card" :class="{ 'is-selected': isSelected }">
+    <div class="node-header" :style="{ background: headerColor }">
+      <div class="node-icon">
+        <component :is="iconComponent" />
+      </div>
+      <div class="node-title">{{ properties.name || type }}</div>
+      <div class="node-status" v-if="isConnected">
+        <span class="status-tag">已连接</span>
+      </div>
+    </div>
+    <div class="node-body">
+      <div class="node-type-tag">{{ typeLabel }}</div>
+    </div>
+    <div class="node-ports">
+      <div class="port input-port" title="输入">
+        <span class="port-dot"></span>
+      </div>
+      <div class="port output-port" title="输出">
+        <span class="port-dot"></span>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import { Collection, Document, Ship, Location, Connection, Switch, Delete, DataLine, TrendCharts, Setting, Refresh, Monitor } from "@element-plus/icons-vue"
+
+const props = defineProps<{
+  properties: Record<string, any>
+  type: string
+  isSelected: boolean
+}>()
+
+// Static icon map - defined outside computed for better performance
+const iconMap: Record<string, any> = {
+  // Data sources
+  flight_data_source: Document,
+  csv_data_source: DataLine,
+  static_data: Document,
+  api_call: Connection,
+  initialization: Setting,
+  // Entity components
+  flight_generator: Ship,
+  aircraft_generator: Ship,
+  entity_generator: Ship,
+  entity_destroyer: Delete,
+  entity_update: Setting,
+  destroyer: Delete,
+  // Algorithm components
+  runway_manager: Location,
+  stand_manager: Location,
+  gate_manager: Location,
+  path_follower: Connection,
+  pathfinder: Connection,
+  path_planning: Connection,
+  collision_detection: Monitor,
+  state_update: Setting,
+  resource_coordinate: Location,
+  // Flow components
+  condition_judgment: Switch,
+  loop_execution: Refresh,
+  flight_switcher: Switch,
+  // Output components
+  custom_logic: Setting,
+  statistics_collector: TrendCharts,
+  result_writer: Document,
+  // Default fallback
+  default: Collection
+}
+
+// Category colors for node headers
+const categoryColors: Record<string, string> = {
+  flight_data_source: 'rgba(82, 196, 26, 0.25)',
+  csv_data_source: 'rgba(82, 196, 26, 0.25)',
+  flight_generator: 'rgba(24, 144, 255, 0.25)',
+  runway_manager: 'rgba(24, 144, 255, 0.25)',
+  stand_manager: 'rgba(24, 144, 255, 0.25)',
+  gate_manager: 'rgba(24, 144, 255, 0.25)',
+  path_follower: 'rgba(24, 144, 255, 0.25)',
+  custom_logic: 'rgba(24, 144, 255, 0.25)',
+  statistics_collector: 'rgba(250, 140, 22, 0.25)',
+  result_writer: 'rgba(250, 140, 22, 0.25)',
+  default: 'rgba(24, 144, 255, 0.15)'
+}
+
+// Type labels for display
+const typeLabels: Record<string, string> = {
+  flight_data_source: '数据源',
+  csv_data_source: 'CSV数据',
+  flight_generator: '航班生成',
+  runway_manager: '跑道管理',
+  stand_manager: '机位管理',
+  gate_manager: '登机口',
+  path_follower: '路径跟随',
+  custom_logic: '自定义逻辑',
+  statistics_collector: '统计收集',
+  result_writer: '结果输出',
+}
+
+const iconComponent = computed(() => iconMap[props.type] || iconMap.default)
+const headerColor = computed(() => categoryColors[props.type] || categoryColors.default)
+const typeLabel = computed(() => typeLabels[props.type] || props.type)
+const isConnected = computed(() => props.properties?.connected === true)
+</script>
+
+<style scoped>
+.custom-node-card {
+  position: relative;
+  width: 100%;
+  min-height: 94px;
+  height: auto;
+  padding: 12px;
+  background: var(--panel-bg-color, rgba(15, 23, 42, 0.92));
+  border: 1px solid var(--border-color, #334155);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+  box-sizing: border-box;
+  transition: all 0.2s ease;
+}
+
+/* Selected State */
+.custom-node-card.is-selected {
+  border-color: var(--primary-color, #1890FF);
+  box-shadow: 0 0 0 2px rgba(24, 144, 255, 0.3), 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.custom-node-card:hover {
+  border-color: var(--primary-color, #1890FF);
+  background: rgba(30, 41, 59, 0.95);
+}
+
+/* Header with category color */
+.node-header {
+  display: flex;
+  align-items: center;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-color, #334155);
+  border-radius: 4px 4px 0 0;
+  margin: -12px -12px 0 -12px;
+  width: calc(100% + 24px);
+}
+
+.node-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: rgba(24, 144, 255, 0.2);
+  border: 1px solid rgba(24, 144, 255, 0.3);
+  color: var(--primary-color, #1890FF);
+  margin-right: 10px;
+  font-size: 14px;
+}
+
+.node-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-color, #F1F5F9);
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: 0.3px;
+}
+
+.node-status {
+  margin-left: 8px;
+}
+
+.status-tag {
+  display: inline-block;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(82, 196, 26, 0.2);
+  color: #52c41a;
+  border: 1px solid rgba(82, 196, 26, 0.4);
+  font-weight: 500;
+}
+
+.node-body {
+  padding: 12px 0 0 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.node-type-tag {
+  font-size: 11px;
+  color: var(--text-color-secondary, #94A3B8);
+  background: rgba(255, 255, 255, 0.05);
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border-color, #334155);
+  font-family: 'Monaco', 'Menlo', 'Consolas', monospace;
+  letter-spacing: 0.5px;
+}
+
+/* Ports */
+.node-ports {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.port {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  cursor: crosshair;
+}
+
+.input-port {
+  left: -6px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.output-port {
+  right: -6px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.port-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--app-bg-color, #0F172A);
+  border: 2px solid var(--primary-color, #1890FF);
+  transition: all 0.2s;
+}
+
+.port:hover .port-dot {
+  background: var(--primary-color, #1890FF);
+  box-shadow: 0 0 8px var(--primary-color, #1890FF);
+  transform: scale(1.2);
+}
+
+/* Connected state indicator */
+.custom-node-card.is-selected .port-dot {
+  border-color: var(--primary-color, #1890FF);
+  box-shadow: 0 0 6px rgba(24, 144, 255, 0.5);
+}
+</style>

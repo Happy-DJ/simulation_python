@@ -1,0 +1,555 @@
+"""
+Scenario API endpoints
+"""
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import FileResponse, StreamingResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
+from typing import List, Dict, Any, Optional
+from pathlib import Path
+import uuid
+import json
+import shutil
+import time
+import asyncio
+
+from ..database.sqlite import get_db, ScenarioModel, ImageSourceModel
+from ..models.schemas import (
+    ScenarioCreate,
+    ScenarioUpdate,
+    ScenarioResponse,
+    ScenarioConfig
+)
+from ..config import settings
+
+router = APIRouter()
+
+
+_PACKAGE_STATUS: Dict[str, Dict[str, Any]] = {}
+_PACKAGE_LOGS: Dict[str, list] = {}
+
+
+def _log_package(scenario_id: str, message: str):
+    logs = _PACKAGE_LOGS.setdefault(scenario_id, [])
+    logs.append({"time": time.time(), "message": message})
+
+
+def _update_package_status(scenario_id: str, status: str, progress: int = 0, file_name: str = ""):
+    _PACKAGE_STATUS[scenario_id] = {
+        "scenarioId": scenario_id,
+        "status": status,
+        "progress": progress,
+        "fileName": file_name,
+        "updatedAt": time.time()
+    }
+
+
+def _load_image_source_config(source: Optional[ImageSourceModel]) -> Dict[str, Any]:
+    if not source:
+        return {}
+    try:
+        return json.loads(source.config) if source.config else {}
+    except Exception:
+        return {}
+
+
+def _sync_workspace_config(scenario: ScenarioModel, image_source_config: Dict[str, Any], components: List[dict]) -> None:
+    workspace_dir = settings.WORKSPACE_DIR / scenario.id
+    if not workspace_dir.exists():
+        return
+
+    scenario_config = json.loads(scenario.config) if scenario.config else {}
+
+    (workspace_dir / "config" / "scenario.json").write_text(
+        json.dumps(scenario_config, ensure_ascii=False, indent=2),
+        encoding="utf-8"
+    )
+    (workspace_dir / "config" / "image_source.json").write_text(
+        json.dumps(image_source_config, ensure_ascii=False, indent=2),
+        encoding="utf-8"
+    )
+    (workspace_dir / "config" / "components.json").write_text(
+        json.dumps(components, ensure_ascii=False, indent=2),
+        encoding="utf-8"
+    )
+
+
+@router.get("", response_model=List[dict])
+async def list_scenarios(db: AsyncSession = Depends(get_db)):
+    """Get all scenarios"""
+    result = await db.execute(select(ScenarioModel).order_by(ScenarioModel.created_at.desc()))
+    scenarios = result.scalars().all()
+    return [s.to_dict() for s in scenarios]
+
+
+@router.post("", response_model=dict, status_code=status.HTTP_201_CREATED)
+async def create_scenario(
+    data: ScenarioCreate,
+    db: AsyncSession = Depends(get_db)
+):
+    """Create a new scenario"""
+    existing = await db.execute(
+        select(ScenarioModel).where(ScenarioModel.name == data.name)
+    )
+    if existing.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Scenario with name '{data.name}' already exists"
+        )
+    
+    scenario = ScenarioModel(
+        id=str(uuid.uuid4()),
+        name=data.name,
+        description=data.description,
+        config=json.dumps(ScenarioConfig().model_dump())
+    )
+    db.add(scenario)
+    await db.flush()
+
+    try:
+        create_workspace_for_scenario(scenario)
+        components = await get_available_components()
+        _sync_workspace_config(scenario, {}, components)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to create scenario workspace: {exc}"
+        )
+
+    return scenario.to_dict()
+
+
+@router.get("/{scenario_id}", response_model=dict)
+async def get_scenario(
+    scenario_id: str,
+    db: AsyncSession = Depends(get_db)
+):
+    """Get scenario by ID"""
+    result = await db.execute(
+        select(ScenarioModel).where(ScenarioModel.id == scenario_id)
+    )
+    scenario = result.scalar_one_or_none()
+    if not scenario:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Scenario '{scenario_id}' not found"
+        )
+    return scenario.to_dict()
+
+
+@router.put("/{scenario_id}", response_model=dict)
+async def update_scenario(
+    scenario_id: str,
+    data: ScenarioUpdate,
+    db: AsyncSession = Depends(get_db)
+):
+    """Update scenario"""
+    result = await db.execute(
+        select(ScenarioModel).where(ScenarioModel.id == scenario_id)
+    )
+    scenario = result.scalar_one_or_none()
+    if not scenario:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Scenario '{scenario_id}' not found"
+        )
+    
+    if data.name is not None:
+        existing = await db.execute(
+            select(ScenarioModel).where(
+                ScenarioModel.name == data.name,
+                ScenarioModel.id != scenario_id
+            )
+        )
+        if existing.scalar_one_or_none():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Scenario with name '{data.name}' already exists"
+            )
+        scenario.name = data.name
+    
+    if data.description is not None:
+        scenario.description = data.description
+    
+    if data.imageSourceId is not None:
+        scenario.image_source_id = data.imageSourceId
+    
+    if data.config is not None:
+        scenario.config = json.dumps(data.config.model_dump())
+
+    await db.flush()
+
+    image_source = None
+    if scenario.image_source_id:
+        result = await db.execute(
+            select(ImageSourceModel).where(ImageSourceModel.id == scenario.image_source_id)
+        )
+        image_source = result.scalar_one_or_none()
+
+    components = await get_available_components()
+    _sync_workspace_config(scenario, _load_image_source_config(image_source), components)
+
+    return scenario.to_dict()
+
+
+@router.delete("/{scenario_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_scenario(
+    scenario_id: str,
+    db: AsyncSession = Depends(get_db)
+):
+    result = await db.execute(
+        select(ScenarioModel).where(ScenarioModel.id == scenario_id)
+    )
+    scenario = result.scalar_one_or_none()
+    if not scenario:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Scenario '{scenario_id}' not found"
+        )
+    
+    await db.delete(scenario)
+    return None
+
+
+@router.post("/{scenario_id}/package", response_model=dict)
+async def package_scenario(
+    scenario_id: str,
+    db: AsyncSession = Depends(get_db)
+):
+    result = await db.execute(
+        select(ScenarioModel).where(ScenarioModel.id == scenario_id)
+    )
+    scenario = result.scalar_one_or_none()
+    if not scenario:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Scenario '{scenario_id}' not found"
+        )
+
+    workspace_dir = settings.WORKSPACE_DIR / scenario_id
+    if not workspace_dir.exists():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Workspace for scenario '{scenario_id}' not found"
+        )
+
+    image_source = None
+    if scenario.image_source_id:
+        result = await db.execute(
+            select(ImageSourceModel).where(ImageSourceModel.id == scenario.image_source_id)
+        )
+        image_source = result.scalar_one_or_none()
+
+    components = await get_available_components()
+    _sync_workspace_config(scenario, _load_image_source_config(image_source), components)
+
+    _update_package_status(scenario_id, "running", progress=0)
+    _log_package(scenario_id, "打包任务已启动")
+
+    async def run_package():
+        package_name = f"{scenario_id}_{int(time.time())}.zip"
+        package_path = settings.PACKAGE_DIR / package_name
+        try:
+            _log_package(scenario_id, "开始压缩工作空间")
+            _update_package_status(scenario_id, "running", progress=20)
+            if package_path.exists():
+                package_path.unlink()
+            shutil.make_archive(str(package_path.with_suffix("")), "zip", workspace_dir)
+            _update_package_status(scenario_id, "completed", progress=100, file_name=package_name)
+            _log_package(scenario_id, "打包完成")
+        except Exception as exc:
+            _update_package_status(scenario_id, "failed", progress=100)
+            _log_package(scenario_id, f"打包失败: {exc}")
+
+    asyncio.create_task(run_package())
+
+    return {
+        "scenarioId": scenario_id,
+        "status": "running",
+        "message": "打包任务已启动"
+    }
+
+
+@router.get("/{scenario_id}/package/status", response_model=dict)
+async def get_package_status(scenario_id: str):
+    status_info = _PACKAGE_STATUS.get(scenario_id)
+    if not status_info:
+        return {"scenarioId": scenario_id, "status": "idle", "progress": 0}
+    return status_info
+
+
+@router.get("/{scenario_id}/package/stream")
+async def stream_package_status(scenario_id: str):
+    async def event_stream():
+        last_index = 0
+        while True:
+            status_info = _PACKAGE_STATUS.get(scenario_id, {"status": "idle", "progress": 0})
+            logs = _PACKAGE_LOGS.get(scenario_id, [])
+            new_logs = logs[last_index:]
+            last_index = len(logs)
+            payload = {
+                "status": status_info.get("status"),
+                "progress": status_info.get("progress"),
+                "fileName": status_info.get("fileName", ""),
+                "logs": new_logs
+            }
+            yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+            if status_info.get("status") in ["completed", "failed"]:
+                break
+            await asyncio.sleep(1)
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@router.get("/{scenario_id}/package/download")
+async def download_package(scenario_id: str, file: str, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(ScenarioModel).where(ScenarioModel.id == scenario_id)
+    )
+    scenario = result.scalar_one_or_none()
+    if not scenario:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Scenario '{scenario_id}' not found"
+        )
+
+    package_path = settings.PACKAGE_DIR / file
+    if not package_path.exists():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Package file not found"
+        )
+    return FileResponse(package_path, filename=file)
+
+
+@router.get("/components/available", response_model=List[dict])
+async def get_available_components():
+    """Get list of available components for scenario building"""
+    components = []
+    component_dir = settings.COMPONENT_CONFIG_DIR
+
+    if component_dir.exists():
+        for config_file in component_dir.glob("*.json"):
+            try:
+                with open(config_file, "r", encoding="utf-8") as f:
+                    component_def = json.load(f)
+                    components.append(component_def)
+            except Exception:
+                continue
+
+    if not components:
+        components = get_builtin_components()
+
+    return components
+
+
+def create_workspace_for_scenario(scenario: ScenarioModel) -> Path:
+    template_dir = settings.SIMULATION_CORE_TEMPLATE_DIR
+    if not template_dir.exists():
+        raise RuntimeError(f"Simulation core template not found: {template_dir}")
+
+    workspace_dir = settings.WORKSPACE_DIR / scenario.id
+    if workspace_dir.exists():
+        shutil.rmtree(workspace_dir)
+
+    workspace_dir.mkdir(parents=True, exist_ok=True)
+
+    core_package_src = template_dir / "simulation_core"
+    if not core_package_src.exists():
+        raise RuntimeError(f"Simulation core package not found: {core_package_src}")
+
+    shutil.copytree(core_package_src, workspace_dir / "simulation_core")
+
+    for dir_name in ["plugins", "config", "data"]:
+        (workspace_dir / dir_name).mkdir(parents=True, exist_ok=True)
+
+    (workspace_dir / "data" / "uploads").mkdir(parents=True, exist_ok=True)
+    (workspace_dir / "data" / "results").mkdir(parents=True, exist_ok=True)
+
+    scenario_config = ScenarioConfig().model_dump()
+    (workspace_dir / "config" / "scenario.json").write_text(
+        json.dumps(scenario_config, ensure_ascii=False, indent=2),
+        encoding="utf-8"
+    )
+    (workspace_dir / "config" / "image_source.json").write_text(
+        json.dumps({}, ensure_ascii=False, indent=2),
+        encoding="utf-8"
+    )
+    (workspace_dir / "config" / "components.json").write_text(
+        json.dumps(get_builtin_components(), ensure_ascii=False, indent=2),
+        encoding="utf-8"
+    )
+
+    (workspace_dir / "main.py").write_text(
+        "import asyncio\n"
+        "import json\n"
+        "from pathlib import Path\n"
+        "from simulation_core.engine.simulation_engine import SimulationEngine\n\n"
+        "def load_config():\n"
+        "    config_dir = Path('config')\n"
+        "    scenario_path = config_dir / 'scenario.json'\n"
+        "    image_source_path = config_dir / 'image_source.json'\n"
+        "    scenario_config = json.loads(scenario_path.read_text(encoding='utf-8')) if scenario_path.exists() else {}\n"
+        "    image_source_config = json.loads(image_source_path.read_text(encoding='utf-8')) if image_source_path.exists() else {}\n"
+        "    scenario_config['imageSourceConfig'] = image_source_config\n"
+        "    return scenario_config\n\n"
+        "if __name__ == '__main__':\n"
+        "    scenario_config = load_config()\n"
+        "    duration = scenario_config.get('simulationDuration', 86400)\n"
+        "    engine = SimulationEngine(config=scenario_config, duration=duration, step_size=scenario_config.get('stepSize', 1), result_path='data/results')\n"
+        "    asyncio.run(engine.run())\n",
+        encoding="utf-8"
+    )
+
+    (workspace_dir / "requirements.txt").write_text(
+        "loguru\n"
+        "pandas\n"
+        "openpyxl\n"
+        "numpy\n"
+        "pydantic\n"
+        "pydantic-settings\n"
+        "python-dateutil\n",
+        encoding="utf-8"
+    )
+
+    (workspace_dir / "run.sh").write_text(
+        "#!/usr/bin/env bash\n"
+        "python main.py\n",
+        encoding="utf-8"
+    )
+
+    (workspace_dir / "run.bat").write_text(
+        "@echo off\r\n"
+        "python main.py\r\n",
+        encoding="utf-8"
+    )
+
+    (workspace_dir / "Dockerfile").write_text(
+        "FROM python:3.10-slim\n"
+        "WORKDIR /app\n"
+        "COPY . .\n"
+        "RUN pip install --no-cache-dir -r requirements.txt\n"
+        "CMD [\"python\", \"main.py\"]\n",
+        encoding="utf-8"
+    )
+
+    (workspace_dir / "docker-compose.yml").write_text(
+        "version: '3.8'\n"
+        "services:\n"
+        "  simulation:\n"
+        "    build: .\n"
+        "    container_name: simulation_app\n"
+        "    volumes:\n"
+        "      - ./data:/app/data\n",
+        encoding="utf-8"
+    )
+
+    (workspace_dir / "README.md").write_text(
+        "# Simulation Workspace\n\n"
+        "## Run (Python)\n"
+        "pip install -r requirements.txt\n"
+        "python main.py\n\n"
+        "## Run (Docker)\n"
+        "docker compose up --build\n\n"
+        "## Paths\n"
+        "- config/scenario.json\n"
+        "- config/image_source.json\n"
+        "- data/uploads\n"
+        "- data/results\n",
+        encoding="utf-8"
+    )
+
+    return workspace_dir
+
+
+def get_builtin_components():
+    return [
+        {
+            "id": "static_data",
+            "name": "静态数据组件",
+            "description": "加载Excel航班计划数据",
+            "category": "data",
+            "icon": "document",
+            "properties": [
+                {"name": "filePath", "label": "数据文件", "type": "file", "required": True}
+            ],
+            "inputs": [],
+            "outputs": [{"name": "onDataLoaded", "label": "数据加载完成"}],
+            "methods": [{"name": "getData", "label": "获取数据", "returns": "List"}]
+        },
+        {
+            "id": "aircraft_generator",
+            "name": "航空器生成组件",
+            "description": "根据航班计划数据在指定时间生成航空器实体",
+            "category": "generator",
+            "icon": "plane",
+            "properties": [
+                {"name": "dataSource", "label": "数据源", "type": "component_ref", "required": True, "default": {"method": "getData", "params": []}},
+                {"name": "positionSource", "label": "位置源", "type": "component_ref", "required": True, "default": {"method": "getPosition", "params": []}},
+                {"name": "positionParam", "label": "位置参数", "type": "string", "default": "${flightData.跑道编号}", "description": "位置方法参数，支持${flightData.xxx}动态取值"}
+            ],
+            "inputs": [],
+            "outputs": [{"name": "onAircraftCreated", "label": "航空器创建事件"}],
+            "methods": [{"name": "getActiveAircrafts", "label": "获取活跃航空器"}]
+        },
+        {
+            "id": "resource_coordinate",
+            "name": "资源坐标组件",
+            "description": "提供图源中资源的坐标",
+            "category": "resource",
+            "icon": "location",
+            "properties": [
+                {"name": "imageSourceId", "label": "图源", "type": "image_source_ref", "required": True},
+                {"name": "resourceType", "label": "资源类型", "type": "select", "options": [
+                    {"value": "runway_head", "label": "跑道头"},
+                    {"value": "stand", "label": "机位"},
+                    {"value": "gate", "label": "登机口"}
+                ]},
+                {"name": "resourceId", "label": "资源ID", "type": "string", "required": False}
+            ],
+            "inputs": [],
+            "outputs": [],
+            "methods": [{"name": "getPosition", "label": "获取坐标", "params": ["resourceId"]}]
+        },
+        {
+            "id": "pathfinder",
+            "name": "寻路组件",
+            "description": "控制实体向目标移动",
+            "category": "movement",
+            "icon": "route",
+            "properties": [
+                {"name": "stepSize", "label": "步长(像素/秒)", "type": "number", "default": 10},
+                {"name": "targetSource", "label": "目标坐标源", "type": "component_ref", "default": {"method": "getPosition", "params": []}},
+                {"name": "targetParam", "label": "目标参数", "type": "string", "default": "${flightData.机位}", "description": "目标方法参数，支持${flightData.xxx}动态取值"}
+            ],
+            "inputs": [{"name": "setEntity", "label": "设置实体"}],
+            "outputs": [{"name": "onArrived", "label": "到达事件"}],
+            "methods": []
+        },
+        {
+            "id": "flight_switcher",
+            "name": "航班切换组件",
+            "description": "匹配同机号下一航班并切换状态",
+            "category": "logic",
+            "icon": "switch",
+            "properties": [
+                {"name": "dataSource", "label": "数据源", "type": "component_ref", "required": True, "default": {"method": "getData", "params": []}},
+                {"name": "matchField", "label": "匹配字段", "type": "string", "default": "机号"},
+                {"name": "matchParam", "label": "匹配参数", "type": "string", "default": "${flightData.机号}", "description": "匹配参数，支持${flightData.xxx}动态取值"}
+            ],
+            "inputs": [{"name": "checkSwitch", "label": "检查切换"}],
+            "outputs": [{"name": "onFlightSwitched", "label": "航班切换事件"}],
+            "methods": []
+        },
+        {
+            "id": "destroyer",
+            "name": "销毁组件",
+            "description": "销毁完成任务的实体",
+            "category": "lifecycle",
+            "icon": "delete",
+            "properties": [],
+            "inputs": [{"name": "destroy", "label": "销毁实体"}],
+            "outputs": [{"name": "onDestroyed", "label": "销毁完成"}],
+            "methods": []
+        }
+    ]
