@@ -166,6 +166,74 @@
                       <el-select v-else-if="prop.type === 'select'" v-model="selectedNode.properties[prop.name]" @change="updateNodeData">
                         <el-option v-for="opt in prop.options || []" :key="opt.value" :label="opt.label" :value="opt.value" />
                       </el-select>
+                      <!-- Conditions Editor for condition_judgment -->
+                      <template v-else-if="prop.type === 'conditions'">
+                        <div class="conditions-editor">
+                          <div 
+                            v-for="(cond, idx) in (selectedNode.properties[prop.name] || [])" 
+                            :key="idx" 
+                            class="condition-item"
+                            draggable="true"
+                            @dragstart="onConditionDragStart($event, idx)"
+                            @dragover.prevent
+                            @drop="onConditionDrop($event, idx)"
+                          >
+                            <div class="condition-header">
+                              <div class="condition-drag-handle"><el-icon><Rank /></el-icon></div>
+                              <span class="condition-index">条件 {{ idx + 1 }}</span>
+                              <el-button type="danger" text size="small" @click="removeCondition(idx)">
+                                <el-icon><Delete /></el-icon>
+                              </el-button>
+                            </div>
+                            <div class="condition-fields">
+                              <el-form-item label="字段" size="small">
+                                <template #label>
+                                  <span>字段</span>
+                                  <el-tooltip content="使用 ${flightData.xxx} 引用航班数据字段" placement="top">
+                                    <el-icon class="ml-1 text-primary cursor-help"><InfoFilled /></el-icon>
+                                  </el-tooltip>
+                                </template>
+                                <el-input v-model="cond.field" placeholder="${flightData.status}" @change="updateNodeData" />
+                              </el-form-item>
+                              <el-form-item label="运算符" size="small">
+                                <el-select v-model="cond.operator" @change="updateNodeData">
+                                  <el-option value="==" label="等于 (==)" />
+                                  <el-option value="!=" label="不等于 (!=)" />
+                                  <el-option value=">" label="大于 (>)" />
+                                  <el-option value=">=" label="大于等于 (>=)" />
+                                  <el-option value="<" label="小于 (<)" />
+                                  <el-option value="<=" label="小于等于 (<=)" />
+                                  <el-option value="contains" label="包含" />
+                                  <el-option value="startsWith" label="开头是" />
+                                  <el-option value="endsWith" label="结尾是" />
+                                  <el-option value="regex" label="正则匹配" />
+                                </el-select>
+                              </el-form-item>
+                              <el-form-item label="值" size="small">
+                                <el-input v-model="cond.value" placeholder="比较值" @change="updateNodeData" />
+                              </el-form-item>
+                              <el-form-item label="输出标签" size="small">
+                                <el-input v-model="cond.label" placeholder="如: 到达" @change="updateNodeData" />
+                              </el-form-item>
+                              <el-form-item label="输出端口名" size="small">
+                                <template #label>
+                                  <span>输出端口名</span>
+                                  <el-tooltip content="必须以 'on' 开头，如 onArrival" placement="top">
+                                    <el-icon class="ml-1 text-primary cursor-help"><InfoFilled /></el-icon>
+                                  </el-tooltip>
+                                </template>
+                                <el-input v-model="cond.output" :placeholder="`onCondition_${idx + 1}`" @change="updateNodeData">
+                                  <template #prefix><span class="output-prefix">on</span></template>
+                                </el-input>
+                                <div class="field-hint">端口名将自动补全 'on' 前缀</div>
+                              </el-form-item>
+                            </div>
+                          </div>
+                          <el-button size="small" class="add-condition-btn" @click="addCondition">
+                            <el-icon><Plus /></el-icon> 添加条件
+                          </el-button>
+                        </div>
+                      </template>
                       <template v-else-if="prop.type === 'component_ref'">
                         <div class="ref-group">
                           <el-select v-model="selectedNode.properties[prop.name].ref" placeholder="选择组件" @change="updateNodeData">
@@ -363,7 +431,7 @@ const toggleComponentCategory = (key: string) => {
 const getCategoryComponents = (categoryKey: string) => {
   // Map components to categories based on their type
   const categoryMap: Record<string, string[]> = {
-    flow: ['condition_judgment', 'loop_execution', 'flight_switcher'],
+    flow: ['condition_judgment', 'loop_execution'],
     entity: ['entity_generator', 'flight_generator', 'entity_destroyer', 'destroyer', 'entity_update', 'aircraft_generator'],
     algorithm: ['path_planning', 'pathfinder', 'path_follower', 'collision_detection', 'state_update', 'runway_manager', 'stand_manager', 'gate_manager'],
     data: ['static_data', 'api_call', 'initialization', 'flight_data_source', 'csv_data_source', 'resource_coordinate'],
@@ -535,7 +603,6 @@ const getIconForType = (type: string) => {
     // Flow components
     condition_judgment: Switch,
     loop_execution: Refresh,
-    flight_switcher: Switch,
     // Output components
     custom_logic: Setting,
     statistics_collector: TrendCharts,
@@ -593,8 +660,7 @@ const createScenario = async () => {
   if (!form.name) return ElMessage.warning("请输入场景名称")
   const res = await scenarioStore.createScenario({ name: form.name, description: form.description })
   createDialog.value = false
-  onSelectScenario(res.id)
-  scenarioManagerVisible.value = false
+  onSelectScenario(res.id, false) // Don't close manager dialog
   ElMessage.success("创建成功")
 }
 
@@ -606,7 +672,7 @@ const removeScenario = async (id: string) => {
   }
 }
 
-const onSelectScenario = (id: string) => {
+const onSelectScenario = (id: string, closeDialog: boolean = false) => {
   const s = scenarioStore.scenarios.find((i) => i.id === id)
   if (s) {
     currentScenario.value = JSON.parse(JSON.stringify(s))
@@ -618,9 +684,16 @@ const onSelectScenario = (id: string) => {
        // Ensure hooks structure
        if (!comp.properties) comp.properties = {}
        if (!comp.properties.hooks) comp.properties.hooks = { init: [], beforeExec: [], update: [], destroy: [] }
+       // Ensure conditions array for condition_judgment
+       if (comp.type === 'condition_judgment' && !comp.properties.conditions) {
+          comp.properties.conditions = []
+       }
     })
     loadScenarioToLf(currentScenario.value)
-    scenarioManagerVisible.value = false
+    // Only close dialog if explicitly requested
+    if (closeDialog) {
+      scenarioManagerVisible.value = false
+    }
   }
 }
 
@@ -677,6 +750,12 @@ const onDropNode = (payload: any) => {
     type: payload.type,
     hooks: { init: [], beforeExec: [], update: [], destroy: [] }
   }
+  // Initialize conditions array for condition_judgment
+  if (payload.type === 'condition_judgment') {
+    properties.conditions = []
+    properties.matchMode = 'first'
+    properties.defaultOutput = 'onNoMatch'
+  }
   normalizeComponentRefs(properties, payload.type)
   
   lfInstance.value?.addNode({
@@ -721,6 +800,51 @@ const addHook = (type: string) => {
 const removeHook = (type: string, idx: number) => {
    selectedNode.value.properties.hooks[type].splice(idx, 1)
    updateNodeData()
+}
+
+// --- Condition Management for condition_judgment ---
+const addCondition = () => {
+   if (!selectedNode.value) return
+   if (!selectedNode.value.properties.conditions) {
+      selectedNode.value.properties.conditions = []
+   }
+   const idx = selectedNode.value.properties.conditions.length + 1
+    selectedNode.value.properties.conditions.push({
+       field: '',
+       operator: '==',
+       value: '',
+       label: `条件 ${idx}`,
+       output: `onCondition_${idx}`
+    })
+   updateNodeData()
+}
+
+const removeCondition = (idx: number) => {
+   if (!selectedNode.value?.properties?.conditions) return
+   selectedNode.value.properties.conditions.splice(idx, 1)
+   updateNodeData()
+}
+
+const onConditionDragStart = (e: DragEvent, index: number) => {
+   e.dataTransfer?.setData("text/plain", JSON.stringify({ type: 'condition', index }))
+   e.dataTransfer!.effectAllowed = "move"
+}
+
+const onConditionDrop = (e: DragEvent, targetIndex: number) => {
+   const data = e.dataTransfer?.getData("text/plain")
+   if (!data) return
+   try {
+      const { type, index } = JSON.parse(data)
+      if (type !== 'condition') return
+      
+      const conditions = selectedNode.value.properties.conditions
+      const item = conditions[index]
+      conditions.splice(index, 1)
+      conditions.splice(targetIndex, 0, item)
+      updateNodeData()
+   } catch (err) {
+      console.error(err)
+   }
 }
 
 const updateNodeData = () => {
@@ -813,6 +937,19 @@ const getSourceOutputs = (nodeId: string) => {
   const node = (data.nodes || []).find((n: any) => n.id === nodeId)
   if (!node) return []
   const comp = components.value.find((c) => c.id === node.type)
+  if (node.type === 'condition_judgment') {
+    const conditions = node.properties?.conditions || []
+    const outputs = conditions.map((cond: any, idx: number) => {
+    const rawName = cond?.output || `onCondition_${idx + 1}`
+    const name = rawName.startsWith('on') ? rawName : `on${rawName}`
+      const label = cond?.label || `条件 ${idx + 1}`
+      return { name, label }
+    })
+    const defaultRaw = node.properties?.defaultOutput || 'onNoMatch'
+    const defaultName = defaultRaw.startsWith('on') ? defaultRaw : `on${defaultRaw}`
+    outputs.push({ name: defaultName, label: '未命中' })
+    return outputs
+  }
   return comp?.outputs || [{ name: 'output', label: '默认输出' }]
 }
 
@@ -850,6 +987,12 @@ const onFileUploaded = (propName: string, res: any) => {
 // Reuse existing helpers
 const normalizeComponentRefs = (props: Record<string, any>, componentId: string) => {
    if (!props.hooks) props.hooks = { init: [], beforeExec: [], update: [], destroy: [] }
+   // Initialize conditions for condition_judgment
+   if (componentId === 'condition_judgment') {
+      if (!props.conditions) props.conditions = []
+      if (!props.matchMode) props.matchMode = 'first'
+      if (!props.defaultOutput) props.defaultOutput = 'onNoMatch'
+   }
    const comp = components.value.find((c) => c.id === componentId)
    if (!comp) return
    comp.properties?.forEach((prop: any) => {
@@ -1637,6 +1780,104 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+/* Conditions Editor Styles */
+.conditions-editor {
+  width: 100%;
+}
+
+.condition-item {
+  background: var(--card-bg, rgba(30, 41, 59, 0.6));
+  border: 1px solid var(--border-color, #334155);
+  border-radius: 6px;
+  margin-bottom: 12px;
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+
+.condition-item:hover {
+  border-color: var(--primary-color, #1890FF);
+}
+
+.condition-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: rgba(24, 144, 255, 0.08);
+  border-bottom: 1px solid var(--border-color, #334155);
+}
+
+.condition-drag-handle {
+  cursor: grab;
+  color: var(--text-color-secondary, #94A3B8);
+  display: flex;
+  align-items: center;
+  transition: color 0.2s;
+}
+
+.condition-drag-handle:hover {
+  color: var(--primary-color, #1890FF);
+}
+
+.condition-index {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary-color, #1890FF);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.condition-fields {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.condition-fields .el-form-item {
+  margin-bottom: 8px;
+}
+
+.condition-fields .el-form-item:last-child {
+  margin-bottom: 0;
+}
+
+.condition-fields :deep(.el-form-item__label) {
+  font-size: 11px;
+  color: var(--text-color-secondary, #94A3B8);
+  padding-bottom: 2px;
+}
+
+.add-condition-btn {
+  width: 100%;
+  border-style: dashed;
+  color: var(--text-color-secondary, #94A3B8);
+  transition: all 0.2s;
+}
+
+.add-condition-btn:hover {
+  color: var(--primary-color, #1890FF);
+  border-color: var(--primary-color, #1890FF);
+  background: rgba(24, 144, 255, 0.08);
+}
+
+/* Output prefix indicator */
+.output-prefix {
+  font-size: 11px;
+  color: var(--primary-color, #1890FF);
+  font-weight: 500;
+  opacity: 0.7;
+}
+
+/* Field hint text */
+.field-hint {
+  font-size: 10px;
+  color: var(--text-color-secondary, #94A3B8);
+  margin-top: 4px;
+  opacity: 0.8;
 }
 
 /* Utility */

@@ -4,6 +4,7 @@ import api from "@/api"
 interface ScenarioConfig {
   imageSourceId?: string
   components: any[]
+  baseData?: Record<string, any>
   simulationDuration: number
   stepSize: number
 }

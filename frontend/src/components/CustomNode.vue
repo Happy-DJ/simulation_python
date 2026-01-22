@@ -11,14 +11,34 @@
     </div>
     <div class="node-body">
       <div class="node-type-tag">{{ typeLabel }}</div>
+      <!-- Show condition count for condition_judgment -->
+      <div v-if="type === 'condition_judgment' && conditionCount > 0" class="condition-badge">
+        {{ conditionCount }} 条件
+      </div>
     </div>
     <div class="node-ports">
       <div class="port input-port" title="输入">
         <span class="port-dot"></span>
       </div>
-      <div class="port output-port" title="输出">
-        <span class="port-dot"></span>
-      </div>
+      <!-- Single output port for non-condition nodes -->
+      <template v-if="type !== 'condition_judgment'">
+        <div class="port output-port" title="输出">
+          <span class="port-dot"></span>
+        </div>
+      </template>
+      <!-- Multiple output ports for condition_judgment -->
+      <template v-else>
+        <div 
+          v-for="(output, idx) in outputPorts" 
+          :key="output.name"
+          class="port output-port multi-output"
+          :style="{ top: getOutputPortPosition(idx) }"
+          :title="output.label"
+        >
+          <span class="port-dot"></span>
+          <span class="port-label">{{ output.label }}</span>
+        </div>
+      </template>
     </div>
   </div>
 </template>
@@ -61,7 +81,6 @@ const iconMap: Record<string, any> = {
   // Flow components
   condition_judgment: Switch,
   loop_execution: Refresh,
-  flight_switcher: Switch,
   // Output components
   custom_logic: Setting,
   statistics_collector: TrendCharts,
@@ -82,6 +101,7 @@ const categoryColors: Record<string, string> = {
   custom_logic: 'rgba(24, 144, 255, 0.25)',
   statistics_collector: 'rgba(250, 140, 22, 0.25)',
   result_writer: 'rgba(250, 140, 22, 0.25)',
+  condition_judgment: 'rgba(250, 173, 20, 0.25)',
   default: 'rgba(24, 144, 255, 0.15)'
 }
 
@@ -97,12 +117,51 @@ const typeLabels: Record<string, string> = {
   custom_logic: '自定义逻辑',
   statistics_collector: '统计收集',
   result_writer: '结果输出',
+  condition_judgment: '条件判断',
 }
 
 const iconComponent = computed(() => iconMap[props.type] || iconMap.default)
 const headerColor = computed(() => categoryColors[props.type] || categoryColors.default)
 const typeLabel = computed(() => typeLabels[props.type] || props.type)
 const isConnected = computed(() => props.properties?.connected === true)
+
+// Condition judgment specific computed properties
+const conditionCount = computed(() => {
+  if (props.type !== 'condition_judgment') return 0
+  return props.properties?.conditions?.length || 0
+})
+
+const outputPorts = computed(() => {
+  if (props.type !== 'condition_judgment') return []
+  const conditions = props.properties?.conditions || []
+  const ports = conditions.map((cond: any, idx: number) => {
+    const rawName = cond?.output || `onCondition_${idx + 1}`
+    const name = rawName.startsWith('on') ? rawName : `on${rawName}`
+    return {
+      name,
+      label: cond?.label || `条件 ${idx + 1}`
+    }
+  })
+  // Add default output port
+  const defaultRaw = props.properties?.defaultOutput || 'onNoMatch'
+  const defaultName = defaultRaw.startsWith('on') ? defaultRaw : `on${defaultRaw}`
+  ports.push({
+    name: defaultName,
+    label: '未命中'
+  })
+  return ports
+})
+
+const getOutputPortPosition = (idx: number) => {
+  const totalPorts = outputPorts.value.length
+  if (totalPorts <= 1) return '50%'
+  // Distribute ports evenly from 25% to 75% of height
+  const startPercent = 25
+  const endPercent = 75
+  const range = endPercent - startPercent
+  const step = totalPorts > 1 ? range / (totalPorts - 1) : 0
+  return `${startPercent + (step * idx)}%`
+}
 </script>
 
 <style scoped>
@@ -190,6 +249,7 @@ const isConnected = computed(() => props.properties?.connected === true)
   flex: 1;
   display: flex;
   align-items: center;
+  gap: 8px;
 }
 
 .node-type-tag {
@@ -201,6 +261,16 @@ const isConnected = computed(() => props.properties?.connected === true)
   border: 1px solid var(--border-color, #334155);
   font-family: 'Monaco', 'Menlo', 'Consolas', monospace;
   letter-spacing: 0.5px;
+}
+
+.condition-badge {
+  font-size: 10px;
+  color: #faad14;
+  background: rgba(250, 173, 20, 0.15);
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid rgba(250, 173, 20, 0.3);
+  font-weight: 500;
 }
 
 /* Ports */
@@ -236,6 +306,11 @@ const isConnected = computed(() => props.properties?.connected === true)
   transform: translateY(-50%);
 }
 
+.output-port.multi-output {
+  transform: translateY(-50%);
+  right: -6px;
+}
+
 .port-dot {
   width: 10px;
   height: 10px;
@@ -249,6 +324,25 @@ const isConnected = computed(() => props.properties?.connected === true)
   background: var(--primary-color, #1890FF);
   box-shadow: 0 0 8px var(--primary-color, #1890FF);
   transform: scale(1.2);
+}
+
+/* Port label for multi-output */
+.port-label {
+  position: absolute;
+  right: 16px;
+  font-size: 9px;
+  color: var(--text-color-secondary, #94A3B8);
+  white-space: nowrap;
+  background: rgba(15, 23, 42, 0.9);
+  padding: 1px 4px;
+  border-radius: 2px;
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+
+.port:hover .port-label {
+  opacity: 1;
 }
 
 /* Connected state indicator */
