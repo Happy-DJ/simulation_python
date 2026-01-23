@@ -23,6 +23,9 @@ class SimulationContext:
             method = getattr(component, method_name)
             return method(*args, **kwargs)
         return None
+
+    def clear_components(self):
+        self._components = {}
         
     def set_stat(self, key, value):
         self._stats[key] = value
@@ -38,3 +41,6 @@ class SimulationContext:
         
     def get_shared(self, key, default=None):
         return self._shared_data.get(key, default)
+
+    def get_shared_data(self):
+        return dict(self._shared_data)

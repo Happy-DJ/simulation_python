@@ -67,6 +67,8 @@ export interface ScenarioComponent {
 export interface ScenarioConfig {
   imageSourceId?: string
   components: ScenarioComponent[]
+  initFlow?: ScenarioComponent[]
+  simFlow?: ScenarioComponent[]
   baseData?: Record<string, any>
   simulationDuration: number
   stepSize: number

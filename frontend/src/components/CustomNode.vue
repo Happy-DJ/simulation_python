@@ -17,17 +17,7 @@
       </div>
     </div>
     <div class="node-ports">
-      <div class="port input-port" title="输入">
-        <span class="port-dot"></span>
-      </div>
-      <!-- Single output port for non-condition nodes -->
-      <template v-if="type !== 'condition_judgment'">
-        <div class="port output-port" title="输出">
-          <span class="port-dot"></span>
-        </div>
-      </template>
-      <!-- Multiple output ports for condition_judgment -->
-      <template v-else>
+      <template v-if="type === 'condition_judgment'">
         <div 
           v-for="(output, idx) in outputPorts" 
           :key="output.name"
@@ -39,6 +29,14 @@
           <span class="port-label">{{ output.label }}</span>
         </div>
       </template>
+      <template v-else>
+        <div class="port input-port" title="输入">
+          <span class="port-dot"></span>
+        </div>
+        <div class="port output-port" title="输出">
+          <span class="port-dot"></span>
+        </div>
+      </template>
     </div>
   </div>
 </template>
@@ -46,6 +44,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Collection, Document, Ship, Location, Connection, Switch, Delete, DataLine, TrendCharts, Setting, Refresh, Monitor } from "@element-plus/icons-vue"
+import { Split } from "lucide-vue-next"
 
 const props = defineProps<{
   properties: Record<string, any>
@@ -60,6 +59,8 @@ const iconMap: Record<string, any> = {
   csv_data_source: DataLine,
   static_data: Document,
   api_call: Connection,
+  api_data: Connection,
+  data_process: Setting,
   initialization: Setting,
   // Entity components
   flight_generator: Ship,
@@ -79,7 +80,7 @@ const iconMap: Record<string, any> = {
   state_update: Setting,
   resource_coordinate: Location,
   // Flow components
-  condition_judgment: Switch,
+  condition_judgment: Split,
   loop_execution: Refresh,
   // Output components
   custom_logic: Setting,
@@ -93,6 +94,9 @@ const iconMap: Record<string, any> = {
 const categoryColors: Record<string, string> = {
   flight_data_source: 'rgba(82, 196, 26, 0.25)',
   csv_data_source: 'rgba(82, 196, 26, 0.25)',
+  static_data: 'rgba(114, 46, 209, 0.25)',
+  api_data: 'rgba(114, 46, 209, 0.25)',
+  data_process: 'rgba(114, 46, 209, 0.25)',
   flight_generator: 'rgba(24, 144, 255, 0.25)',
   runway_manager: 'rgba(24, 144, 255, 0.25)',
   stand_manager: 'rgba(24, 144, 255, 0.25)',
@@ -109,6 +113,9 @@ const categoryColors: Record<string, string> = {
 const typeLabels: Record<string, string> = {
   flight_data_source: '数据源',
   csv_data_source: 'CSV数据',
+  static_data: '静态数据',
+  api_data: 'API数据',
+  data_process: '数据处理',
   flight_generator: '航班生成',
   runway_manager: '跑道管理',
   stand_manager: '机位管理',
@@ -134,6 +141,7 @@ const conditionCount = computed(() => {
 const outputPorts = computed(() => {
   if (props.type !== 'condition_judgment') return []
   const conditions = props.properties?.conditions || []
+  if (!conditions.length) return []
   const ports = conditions.map((cond: any, idx: number) => {
     const rawName = cond?.output || `onCondition_${idx + 1}`
     const name = rawName.startsWith('on') ? rawName : `on${rawName}`
@@ -141,13 +149,6 @@ const outputPorts = computed(() => {
       name,
       label: cond?.label || `条件 ${idx + 1}`
     }
-  })
-  // Add default output port
-  const defaultRaw = props.properties?.defaultOutput || 'onNoMatch'
-  const defaultName = defaultRaw.startsWith('on') ? defaultRaw : `on${defaultRaw}`
-  ports.push({
-    name: defaultName,
-    label: '未命中'
   })
   return ports
 })

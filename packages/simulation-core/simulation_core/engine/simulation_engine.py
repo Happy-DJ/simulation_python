@@ -33,6 +33,9 @@ class SimulationEngine:
         
         self.entities = {}
         self.components = {}
+
+        self._active_components = []
+        self._init_components = []
         
         self.result_writer = ResultWriter(self.result_path) if self.result_path else None
         self.progress_callback = None
@@ -46,6 +49,9 @@ class SimulationEngine:
             self.is_paused = True
             self._pause_event.clear()
             logger.info(f"Simulation paused at time {self.current_time}")
+            for component in self._active_components:
+                if hasattr(component, "on_pause"):
+                    component.on_pause()
             
     def resume(self):
         """Resume the simulation"""
@@ -53,6 +59,9 @@ class SimulationEngine:
             self.is_paused = False
             self._pause_event.set()
             logger.info(f"Simulation resumed at time {self.current_time}")
+            for component in self._active_components:
+                if hasattr(component, "on_resume"):
+                    component.on_resume()
             
     def stop(self):
         """Stop the simulation"""
@@ -60,6 +69,9 @@ class SimulationEngine:
         if self.is_paused:
             self._pause_event.set()  # Unblock if paused
         logger.info(f"Simulation stop requested at time {self.current_time}")
+        for component in self._active_components:
+            if hasattr(component, "on_stop"):
+                component.on_stop()
         
     def get_status(self):
         """Get current simulation status"""
@@ -98,7 +110,8 @@ class SimulationEngine:
         logger.info(f"Starting simulation for {self.duration} seconds")
         self.is_running = True
         self._stop_requested = False
-        
+
+        await self._execute_init_flow()
         await self._on_init()
         await self._on_start()
         
@@ -107,7 +120,7 @@ class SimulationEngine:
                 if self._stop_requested:
                     logger.info(f"Simulation stopped at time {time_step}")
                     break
-                
+
                 await self._pause_event.wait()
                 
                 if self._stop_requested:
@@ -115,9 +128,10 @@ class SimulationEngine:
                     
                 self.current_time = time_step
                 self.time_manager.set_time(time_step)
-                
+
                 await self._process_events(time_step)
                 await self._update_all(time_step)
+                await self._late_update_all(time_step)
                 self._record_frame(time_step)
                 
                 if (time_step + 1) % 3600 == 0:
@@ -146,21 +160,25 @@ class SimulationEngine:
             
     async def _on_init(self):
         logger.debug("Initializing simulation")
-        self._load_components()
-        
-        for component in self.components.values():
+        components_config = self.config.get("simFlow")
+        if not components_config:
+            components_config = self.config.get("components", [])
+        self._load_components(components_config)
+        self._active_components = list(self.components.values())
+
+        for component in self._active_components:
             if hasattr(component, "on_init"):
                 component.on_init()
                 
     async def _on_start(self):
         logger.debug("Starting simulation")
-        for component in self.components.values():
+        for component in self._active_components:
             if hasattr(component, "on_start"):
                 component.on_start()
                 
     async def _on_end(self):
         logger.debug("Ending simulation")
-        for component in self.components.values():
+        for component in self._active_components:
             if hasattr(component, "on_end"):
                 component.on_end()
                 
@@ -173,8 +191,8 @@ class SimulationEngine:
         for entity in list(self.entities.values()):
             if self.result_writer:
                 self.result_writer.write_entity_timeline(entity)
-                
-        for component in self.components.values():
+
+        for component in self._active_components:
             if hasattr(component, "on_destroy"):
                 component.on_destroy()
                 
@@ -186,18 +204,23 @@ class SimulationEngine:
     async def _handle_event(self, event):
         event_type = event.get("type")
         event_data = event.get("data", {})
-        
-        for component in self.components.values():
+
+        for component in self._active_components:
             if hasattr(component, "handle_event"):
                 component.handle_event(event_type, event_data)
                 
     async def _update_all(self, current_time):
-        for component in self.components.values():
+        for component in self._active_components:
             if hasattr(component, "on_update"):
                 component.on_update(current_time)
                 
         for entity in list(self.entities.values()):
             entity.on_update(current_time)
+
+    async def _late_update_all(self, current_time):
+        for component in self._active_components:
+            if hasattr(component, "on_late_update"):
+                component.on_late_update(current_time)
             
     def _record_frame(self, time_step):
         sim_time = self.time_manager.get_formatted_time()
@@ -218,13 +241,17 @@ class SimulationEngine:
     async def _save_hourly_result(self):
         if not self.result_writer or not self._hourly_frames:
             return
-            
+
         entity_count = len(self.entities)
-        max_entities = self.context.get_stat("max_entities", 0)
+        max_entities = self.context.get_stat("max_entities")
+        if not isinstance(max_entities, int):
+            max_entities = 0
         if entity_count > max_entities:
             self.context.set_stat("max_entities", entity_count)
 
-        hourly_stats = self.context.get_stat("hourly_stats", [])
+        hourly_stats = self.context.get_stat("hourly_stats")
+        if not isinstance(hourly_stats, list):
+            hourly_stats = []
         hourly_stats.append({
             "hour": self._current_hour,
             "entityCount": entity_count,
@@ -252,9 +279,9 @@ class SimulationEngine:
         self._hourly_frames = []
         self._current_hour += 1
         
-    def _load_components(self):
+    def _load_components(self, components_config):
         from ..components import create_component
-        
+
         self.context.set_shared("stepSize", self.step_size)
         image_source_config = self.config.get("imageSourceConfig")
         if image_source_config:
@@ -264,8 +291,7 @@ class SimulationEngine:
         if isinstance(base_data, dict):
             for key, value in base_data.items():
                 self.context.set_shared(key, value)
-        
-        components_config = self.config.get("components", [])
+
         for comp_config in components_config:
             try:
                 component = create_component(
@@ -278,6 +304,31 @@ class SimulationEngine:
                     self.register_component(comp_config["id"], component)
             except Exception as e:
                 logger.error(f"Failed to load component {comp_config.get('id')}: {e}")
+
+    async def _execute_init_flow(self):
+        init_components = self.config.get("initFlow", [])
+        if not init_components:
+            return
+        logger.debug("Executing init flow")
+        self.context.clear_components()
+        self.components = {}
+        self._init_components = []
+        self._load_components(init_components)
+        self._init_components = list(self.components.values())
+        for component in self._init_components:
+            if hasattr(component, "on_init"):
+                component.on_init()
+        for component in self._init_components:
+            if hasattr(component, "on_start"):
+                component.on_start()
+        for component in self._init_components:
+            if hasattr(component, "on_end"):
+                component.on_end()
+        for component in self._init_components:
+            if hasattr(component, "on_destroy"):
+                component.on_destroy()
+        self.context.clear_components()
+        self.components = {}
                 
     def _collect_statistics(self):
         return {

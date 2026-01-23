@@ -95,6 +95,47 @@ async def upload_excel(file: UploadFile = File(...)):
     }
 
 
+@router.post("/json")
+async def upload_json(file: UploadFile = File(...)):
+    """Upload JSON file for static data"""
+    ext = Path(file.filename).suffix.lower() if file.filename else ""
+    if file.content_type not in ["application/json", "text/json"] and ext != ".json":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid file type. Allowed: JSON (.json)"
+        )
+
+    filename = f"{uuid.uuid4()}.json"
+    file_path = settings.UPLOAD_DIR / "json" / filename
+
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+
+    try:
+        async with aiofiles.open(file_path, "wb") as f:
+            content = await file.read()
+            if len(content) > settings.MAX_UPLOAD_SIZE:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"File too large. Max size: {settings.MAX_UPLOAD_SIZE / 1024 / 1024}MB"
+                )
+            await f.write(content)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to save file: {str(e)}"
+        )
+
+    return {
+        "filename": filename,
+        "path": f"/uploads/json/{filename}",
+        "originalName": file.filename,
+        "size": len(content),
+        "contentType": file.content_type
+    }
+
+
 @router.post("/icon")
 async def upload_icon(file: UploadFile = File(...)):
     """Upload icon for resources"""

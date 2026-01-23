@@ -110,6 +110,28 @@
           <span>Y: {{ Math.round(cursorPosition.y) }}</span>
         </div>
 
+        <!-- Flow Mode Toggle (Bottom Center) -->
+        <div class="flow-mode-toggle">
+          <el-button-group>
+            <el-button 
+              :type="flowMode === 'init' ? 'primary' : 'default'" 
+              size="small"
+              @click="switchFlowMode('init')"
+            >
+              <el-icon class="mr-1"><Setting /></el-icon>
+              初始化流程
+            </el-button>
+            <el-button 
+              :type="flowMode === 'sim' ? 'primary' : 'default'" 
+              size="small"
+              @click="switchFlowMode('sim')"
+            >
+              <el-icon class="mr-1"><VideoPlay /></el-icon>
+              仿真流程
+            </el-button>
+          </el-button-group>
+        </div>
+
         <!-- Zoom Controls (Bottom Right) -->
         <div class="zoom-controls">
           <span class="zoom-value">{{ Math.round(canvasScale * 100) }}%</span>
@@ -246,9 +268,20 @@
                       <el-select v-else-if="prop.type === 'image_source_ref'" v-model="selectedNode.properties[prop.name]" @change="updateNodeData">
                         <el-option v-for="img in imageStore.imageSources" :key="img.id" :label="img.name" :value="img.id" />
                       </el-select>
-                      <el-upload v-else-if="prop.type === 'file'" :action="uploadUrl" :show-file-list="false" :on-success="(res: any) => onFileUploaded(prop.name, res)">
+                      <el-upload v-else-if="prop.type === 'file'" :action="getUploadUrl(prop)" :show-file-list="false" :on-success="(res: any) => onFileUploaded(prop.name, res)">
                         <el-button size="small">{{ selectedNode.properties[prop.name] || '上传文件' }}</el-button>
                       </el-upload>
+                      <!-- JSON Editor for headers/params/body -->
+                      <template v-else-if="prop.type === 'json'">
+                        <el-input 
+                          v-model="selectedNode.properties[prop.name]" 
+                          type="textarea" 
+                          :rows="3" 
+                          :placeholder="prop.default || '{}'"
+                          @change="updateNodeData"
+                        />
+                        <div class="field-hint">JSON 格式，如: {"key": "value"}</div>
+                      </template>
                     </el-form-item>
                   </template>
                 </el-form>
@@ -258,12 +291,12 @@
                   <el-form-item label="源节点"><el-input :value="selectedEdge.sourceNodeId" disabled /></el-form-item>
                   <el-form-item label="目标节点"><el-input :value="selectedEdge.targetNodeId" disabled /></el-form-item>
                   <el-form-item label="输出端口">
-                    <el-select v-model="selectedEdge.outputPort" @change="updateEdgeConfig">
+                    <el-select v-model="edgeOutputPort" @change="updateEdgeConfig" :key="`edge-output-${selectedEdge.id}`" :disabled="isSyncingEdgePorts">
                       <el-option v-for="out in getSourceOutputs(selectedEdge.sourceNodeId)" :key="out.name" :label="out.label" :value="out.name" />
                     </el-select>
                   </el-form-item>
                   <el-form-item label="输入端口">
-                    <el-select v-model="selectedEdge.inputPort" @change="updateEdgeConfig">
+                    <el-select v-model="edgeInputPort" @change="updateEdgeConfig" :key="`edge-input-${selectedEdge.id}`" :disabled="isSyncingEdgePorts">
                       <el-option v-for="inp in getTargetInputs(selectedEdge.targetNodeId)" :key="inp.name" :label="inp.label" :value="inp.name" />
                     </el-select>
                   </el-form-item>
@@ -271,32 +304,45 @@
               </div>
             </el-tab-pane>
             
-            <el-tab-pane name="advanced" label="高级设置" v-if="selectedNode">
+    <el-tab-pane name="advanced" label="高级设置" v-if="selectedNode">
               <div class="property-content">
                 <el-form label-position="top" size="small">
+                  <el-divider>编辑器设置</el-divider>
+                  <el-form-item label="默认语法">
+                    <el-select v-model="editorLanguage" size="small" @change="onLanguageChange" style="width: 180px">
+                      <el-option v-for="opt in languageOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+                    </el-select>
+                  </el-form-item>
+
                   <el-divider>生命周期 Hooks</el-divider>
                   <div class="hooks-section">
-                    <div v-for="hook in ['init', 'beforeExec', 'update', 'destroy']" :key="hook" class="hook-group">
-                      <div class="hook-label">{{ hookMap[hook] || hook }}</div>
+                    <div v-for="hookItem in hookList" :key="hookItem.key" class="hook-group">
+                      <div class="hook-label">
+                        <div class="hook-title">{{ hookItem.label }}</div>
+                        <div class="hook-desc">{{ hookItem.desc }}</div>
+                      </div>
                       <div 
-                        v-for="(code, idx) in (selectedNode.properties.hooks?.[hook] || [])" 
+                        v-for="(code, idx) in (selectedNode.properties.hooks?.[hookItem.key] || [])" 
                         :key="idx" 
                         class="hook-item"
                         draggable="true"
-                        @dragstart="onHookDragStart($event, hook, idx)"
+                        @dragstart="onHookDragStart($event, hookItem.key, idx)"
                         @dragover.prevent
-                        @drop="onHookDrop($event, hook, idx)"
+                        @drop="onHookDrop($event, hookItem.key, idx)"
                       >
                         <div class="hook-drag-handle"><el-icon><Rank /></el-icon></div>
-                        <el-input v-model="selectedNode.properties.hooks[hook][idx]" placeholder="输入逻辑..." @change="updateNodeData">
+                         <el-input v-model="selectedNode.properties.hooks[hookItem.key][idx]" placeholder="输入逻辑..." @change="updateNodeData">
+                          <template #suffix>
+                             <el-icon class="cursor-pointer hover-primary" @click="openCodeEditor(hookItem.key, idx)"><FullScreen /></el-icon>
+                          </template>
                           <template #append>
-                            <el-button @click="removeHook(hook, idx)"><el-icon><Delete /></el-icon></el-button>
+                            <el-button @click="removeHook(hookItem.key, idx)"><el-icon><Delete /></el-icon></el-button>
                           </template>
                         </el-input>
                       </div>
-                      <el-button size="small" style="width:100%" @click="addHook(hook)">
+                       <el-button size="small" style="width:100%" @click="addHook(hookItem.key)" class="add-hook-btn">
                         <el-icon><Plus /></el-icon> 添加 Hook
-                      </el-button>
+                       </el-button>
                     </div>
                   </div>
                 </el-form>
@@ -311,6 +357,9 @@
           </el-tabs>
           
           <div class="drawer-footer">
+            <el-button type="danger" plain @click="confirmDeleteSelected" class="drawer-delete-btn">
+              <el-icon class="mr-1"><Delete /></el-icon> 删除
+            </el-button>
             <el-button @click="closePropertyPanel">关闭</el-button>
             <el-button type="primary" @click="updateNodeData">应用更改</el-button>
           </div>
@@ -348,7 +397,8 @@
           <p class="mgr-desc">{{ currentScenario.description || '无描述' }}</p>
           <el-descriptions :column="1" border size="small">
             <el-descriptions-item label="场景 ID">{{ currentScenario.id }}</el-descriptions-item>
-            <el-descriptions-item label="组件数量">{{ currentScenario.config?.components?.length || 0 }}</el-descriptions-item>
+            <el-descriptions-item label="初始化组件">{{ currentScenario.config?.initFlow?.length || 0 }}</el-descriptions-item>
+            <el-descriptions-item label="仿真组件">{{ currentScenario.config?.simFlow?.length || currentScenario.config?.components?.length || 0 }}</el-descriptions-item>
             <el-descriptions-item label="关联图源">{{ currentScenarioImageSource || '未关联' }}</el-descriptions-item>
           </el-descriptions>
           <div class="mgr-actions">
@@ -379,6 +429,42 @@
       </template>
     </el-dialog>
 
+    <!-- Code Editor Dialog -->
+    <el-dialog
+      v-model="codeEditorVisible"
+      title="代码编辑器"
+      width="800px"
+      class="code-editor-dialog"
+      :close-on-click-modal="false"
+      destroy-on-close
+    >
+      <template #header>
+        <div class="editor-header">
+          <span class="editor-title">代码编辑 - {{ editingHook ? hookList.find(h => h.key === editingHook?.type)?.label : '' }}</span>
+          <el-select v-model="editorLanguage" size="small" @change="onLanguageChange" style="width: 120px">
+            <el-option v-for="opt in languageOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+          </el-select>
+        </div>
+      </template>
+      
+      <div class="code-editor-wrapper" style="border: 1px solid #333; border-radius: 4px; overflow: hidden;">
+        <codemirror
+          v-model="editingCode"
+          placeholder="在此输入逻辑代码..."
+          :style="{ height: '500px', fontSize: '14px', backgroundColor: '#282c34' }"
+          :autofocus="true"
+          :indent-with-tab="true"
+          :tab-size="4"
+          :extensions="extensions"
+        />
+      </div>
+      
+      <template #footer>
+        <el-button @click="codeEditorVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveCodeEditor">保存</el-button>
+      </template>
+    </el-dialog>
+
     <!-- Ghost Element for Dragging -->
     <div ref="dragGhost" class="drag-ghost">
       <div class="ghost-icon"><el-icon><component :is="ghostIcon" /></el-icon></div>
@@ -388,14 +474,29 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, reactive, computed, watch, createApp, shallowRef } from "vue"
-import { ElMessage } from "element-plus"
+import { onMounted, onUnmounted, ref, reactive, computed, watch, createApp, shallowRef, nextTick } from "vue"
+import { ElMessage, ElMessageBox } from "element-plus"
 import * as ElementPlusIconsVue from "@element-plus/icons-vue"
 import { 
   Check, ZoomIn, ZoomOut, Refresh, Collection, Menu, Grid, InfoFilled, Close, Search, 
   Delete, Document, Ship, Location, Connection, Switch, Rank, Monitor, VideoPlay,
-  ArrowRight, ArrowLeft, Plus, DataLine, TrendCharts, Setting
+  ArrowRight, ArrowLeft, Plus, DataLine, TrendCharts, Setting, FullScreen
 } from "@element-plus/icons-vue"
+import { Split } from "lucide-vue-next"
+import { Codemirror } from "vue-codemirror"
+import { java } from "@codemirror/lang-java"
+import { python } from "@codemirror/lang-python"
+import { javascript } from "@codemirror/lang-javascript"
+import { oneDark } from "@codemirror/theme-one-dark"
+import {
+  autocompletion,
+  completionKeymap,
+  closeBrackets,
+  closeBracketsKeymap,
+  completeAnyWord,
+  completeFromList
+} from "@codemirror/autocomplete"
+import { keymap } from "@codemirror/view"
 import LogicFlow, { HtmlNode, RectNodeModel, PolylineEdge, PolylineEdgeModel, h } from "@logicflow/core"
 import "@logicflow/core/dist/style/index.css"
 import { useScenarioStore } from "@/stores/scenario"
@@ -408,6 +509,17 @@ const propertyTab = ref("basic")
 const cursorPosition = reactive({ x: 0, y: 0 })
 const resourcePanelVisible = ref(true)
 const activeCollapseNames = ref(['flow', 'entity', 'algorithm', 'data'])
+
+// Flow mode toggle: 'init' for initFlow, 'sim' for simFlow
+const flowMode = ref<'init' | 'sim'>('sim')
+// Cached flow data for switching between modes
+const cachedFlowData = reactive<{
+  initFlow: { nodes: any[], edges: any[] } | null,
+  simFlow: { nodes: any[], edges: any[] } | null
+}>({
+  initFlow: null,
+  simFlow: null
+})
 
 // Component categories configuration
 const componentCategories = [
@@ -434,11 +546,46 @@ const getCategoryComponents = (categoryKey: string) => {
     flow: ['condition_judgment', 'loop_execution'],
     entity: ['entity_generator', 'flight_generator', 'entity_destroyer', 'destroyer', 'entity_update', 'aircraft_generator'],
     algorithm: ['path_planning', 'pathfinder', 'path_follower', 'collision_detection', 'state_update', 'runway_manager', 'stand_manager', 'gate_manager'],
-    data: ['static_data', 'api_call', 'initialization', 'flight_data_source', 'csv_data_source', 'resource_coordinate'],
+    data: ['static_data', 'api_data', 'data_process', 'api_call', 'initialization', 'flight_data_source', 'csv_data_source', 'resource_coordinate'],
   }
   const ids = categoryMap[categoryKey] || []
   // Also include any components that match the category key loosely if not explicitly mapped? No, strictly map for now.
   return components.value.filter(c => ids.includes(c.id))
+}
+
+const buildConditionAnchorOffsets = (
+  props: Record<string, any> | undefined,
+  width: number,
+  height: number
+) => {
+  const anchors: { id: string; x: number; y: number; edgeAddable?: boolean }[] = []
+  anchors.push({ id: 'onInput', x: -width / 2, y: 0, edgeAddable: false })
+  const conditions = props?.conditions || []
+  if (!conditions.length) return anchors
+  const startPercent = 25
+  const endPercent = 75
+  const range = endPercent - startPercent
+  const step = conditions.length > 1 ? range / (conditions.length - 1) : 0
+  conditions.forEach((cond: any, idx: number) => {
+    const rawName = cond?.output || `onCondition_${idx + 1}`
+    const name = rawName.startsWith('on') ? rawName : `on${rawName}`
+    const percent = startPercent + step * idx
+    const y = -height / 2 + height * (percent / 100)
+    anchors.push({ id: name, x: width / 2, y, edgeAddable: true })
+  })
+  return anchors
+}
+
+const buildConditionAnchorsFromOffsets = (
+  offsets: { id: string; x: number; y: number }[],
+  centerX: number,
+  centerY: number
+) => {
+  return offsets.map((anchor) => ({
+    ...anchor,
+    x: centerX + anchor.x,
+    y: centerY + anchor.y
+  }))
 }
 
 // --- LogicFlow Custom Vue Node ---
@@ -514,6 +661,49 @@ class VueComponentModel extends RectNodeModel {
     this.height = data.properties?._contentHeight || 94;
     this.text.editable = false; // Disable default text editing
   }
+
+  setAttributes() {
+    super.setAttributes()
+    if (this.type !== 'condition_judgment') return
+    const height = this.height || 94
+    const width = this.width || 200
+    this.anchorsOffset = buildConditionAnchorOffsets(this.properties, width, height)
+  }
+
+  getDefaultAnchor() {
+    if (this.type !== 'condition_judgment') {
+      return super.getDefaultAnchor()
+    }
+    const height = this.height || 94
+    const width = this.width || 200
+    const offsets = buildConditionAnchorOffsets(this.properties, width, height)
+    return buildConditionAnchorsFromOffsets(offsets, this.x, this.y)
+  }
+
+  getTargetAnchor(position: { x: number; y: number }) {
+    if (this.type !== 'condition_judgment') {
+      return super.getTargetAnchor(position)
+    }
+    const height = this.height || 94
+    const width = this.width || 200
+    const offsets = buildConditionAnchorOffsets(this.properties, width, height)
+    const anchors = buildConditionAnchorsFromOffsets(offsets, this.x, this.y)
+    const targetAnchors = anchors.filter((anchor) => anchor.id === 'onInput')
+    if (!targetAnchors.length) {
+      return super.getTargetAnchor(position)
+    }
+    let min = Infinity
+    let index = 0
+    const target = targetAnchors[0]
+    const dx = target.x
+    const dy = target.y
+    const distance = Math.sqrt(Math.pow(dx - position.x, 2) + Math.pow(dy - position.y, 2))
+    if (distance < min) {
+      min = distance
+      index = anchors.findIndex((anchor) => anchor.id === target.id)
+    }
+    return { index, anchor: target }
+  }
   
   getNodeStyle() {
     const style = super.getNodeStyle();
@@ -552,7 +742,11 @@ const dragGhost = ref<HTMLDivElement | null>(null)
 
 // State
 const selectedNode = ref<any>(null)
-const selectedEdge = ref<any>(null)
+const selectedEdge = shallowRef<any>(null)
+const isDeleteConfirming = ref(false)
+const edgeOutputPort = ref('')
+const edgeInputPort = ref('')
+const isSyncingEdgePorts = ref(false)
 const currentScenario = ref<any>(null)
 const currentScenarioImageSource = ref<string | undefined>(undefined)
 const scenarioManagerVisible = ref(false)
@@ -582,6 +776,8 @@ const getIconForType = (type: string) => {
     csv_data_source: DataLine,
     static_data: Document,
     api_call: Connection,
+    api_data: Connection,
+    data_process: Setting,
     initialization: Setting,
     // Entity components
     flight_generator: Ship,
@@ -601,7 +797,7 @@ const getIconForType = (type: string) => {
     state_update: Setting,
     resource_coordinate: Location,
     // Flow components
-    condition_judgment: Switch,
+    condition_judgment: Split,
     loop_execution: Refresh,
     // Output components
     custom_logic: Setting,
@@ -611,11 +807,119 @@ const getIconForType = (type: string) => {
   return map[type] || Collection
 }
 
-const hookMap: Record<string, string> = {
-   init: '初始化 (init)',
-   beforeExec: '执行前 (beforeExec)',
-   update: '更新 (update)',
-   destroy: '销毁 (destroy)'
+const hookList = [
+  { key: 'init', label: 'Initialize', desc: '组件实例化时' },
+  { key: 'start', label: 'Start', desc: '仿真开始时' },
+  { key: 'update', label: 'Update', desc: '仿真时钟推进时' },
+  { key: 'lateUpdate', label: 'LateUpdate', desc: 'Update 完成后' },
+  { key: 'pause', label: 'Pause', desc: '仿真暂停时' },
+  { key: 'resume', label: 'Resume', desc: '仿真恢复时' },
+  { key: 'stop', label: 'Stop', desc: '仿真停止时' },
+  { key: 'destroy', label: 'Destroy', desc: '组件销毁时' }
+]
+
+const createDefaultHooks = () => ({
+  init: [],
+  start: [],
+  update: [],
+  lateUpdate: [],
+  pause: [],
+  resume: [],
+  stop: [],
+  destroy: []
+})
+
+const normalizeHooks = (hooks: Record<string, any> | undefined) => {
+  const normalized = {
+    ...createDefaultHooks(),
+    ...(hooks || {})
+  }
+  if (!normalized.start?.length && hooks?.beforeExec?.length) {
+    normalized.start = [...hooks.beforeExec]
+  }
+  return normalized
+}
+
+// Code Editor State
+const codeEditorVisible = ref(false)
+const editingHook = ref<{type: string, index: number} | null>(null)
+const editingCode = ref("")
+const editorLanguage = ref(localStorage.getItem('sc_editor_lang') || 'java')
+const languageOptions = [
+  { label: 'Java', value: 'java' },
+  { label: 'Python', value: 'python' },
+  { label: 'JavaScript', value: 'javascript' }
+]
+
+const javaKeywords = [
+  'abstract', 'assert', 'boolean', 'break', 'byte', 'case', 'catch', 'char', 'class',
+  'const', 'continue', 'default', 'do', 'double', 'else', 'enum', 'extends', 'final',
+  'finally', 'float', 'for', 'goto', 'if', 'implements', 'import', 'instanceof', 'int',
+  'interface', 'long', 'native', 'new', 'package', 'private', 'protected', 'public',
+  'return', 'short', 'static', 'strictfp', 'super', 'switch', 'synchronized', 'this',
+  'throw', 'throws', 'transient', 'try', 'void', 'volatile', 'while'
+]
+
+const javascriptKeywords = [
+  'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default',
+  'delete', 'do', 'else', 'export', 'extends', 'finally', 'for', 'function', 'if',
+  'import', 'in', 'instanceof', 'let', 'new', 'return', 'super', 'switch', 'this', 'throw',
+  'try', 'typeof', 'var', 'void', 'while', 'with', 'yield'
+]
+
+const extensions = computed(() => {
+  const completionSources = [completeAnyWord]
+  if (editorLanguage.value === 'java') {
+    completionSources.unshift(completeFromList(javaKeywords))
+  } else if (editorLanguage.value === 'javascript') {
+    completionSources.unshift(completeFromList(javascriptKeywords))
+  }
+
+  const exts = [
+    oneDark,
+    autocompletion({
+      activateOnTyping: true,
+      override: completionSources
+    }),
+    closeBrackets(),
+    keymap.of([
+      ...closeBracketsKeymap,
+      ...completionKeymap
+    ])
+  ]
+  if (editorLanguage.value === 'java') exts.push(java())
+  else if (editorLanguage.value === 'python') exts.push(python())
+  else if (editorLanguage.value === 'javascript') exts.push(javascript())
+  return exts
+})
+
+const openCodeEditor = (hook: string, idx: number) => {
+  if (!selectedNode.value) return
+  editingHook.value = { type: hook, index: idx }
+  editingCode.value = selectedNode.value.properties.hooks[hook][idx] || ""
+  codeEditorVisible.value = true
+}
+
+const saveCodeEditor = () => {
+  if (editingHook.value && selectedNode.value) {
+    selectedNode.value.properties.hooks[editingHook.value.type][editingHook.value.index] = editingCode.value
+    updateNodeData()
+  }
+  codeEditorVisible.value = false
+}
+
+const onLanguageChange = (val: string) => {
+  localStorage.setItem('sc_editor_lang', val)
+}
+
+const getUploadUrl = (prop: any) => {
+  if (prop?.accept === 'json' || prop?.name === 'jsonFile') {
+    return '/api/upload/json'
+  }
+  if (prop?.accept === 'csv' || prop?.name === 'csvFile') {
+    return '/api/upload/excel'
+  }
+  return '/api/upload/excel'
 }
 
 const parseParamsText = (paramsText: string) => {
@@ -650,6 +954,39 @@ const resetZoom = () => {
   lfInstance.value.zoom(1)
 }
 
+// Switch between initFlow and simFlow modes
+const switchFlowMode = (mode: 'init' | 'sim') => {
+  if (mode === flowMode.value || !lfInstance.value) return
+  
+  // Save current flow data to cache
+  const currentData = lfInstance.value.getGraphData()
+  if (flowMode.value === 'init') {
+    cachedFlowData.initFlow = { 
+      nodes: currentData.nodes || [], 
+      edges: currentData.edges || [] 
+    }
+  } else {
+    cachedFlowData.simFlow = { 
+      nodes: currentData.nodes || [], 
+      edges: currentData.edges || [] 
+    }
+  }
+  
+  // Switch mode
+  flowMode.value = mode
+  
+  // Load the target flow data
+  const targetData = mode === 'init' ? cachedFlowData.initFlow : cachedFlowData.simFlow
+  if (targetData) {
+    lfInstance.value.render(targetData)
+  } else {
+    lfInstance.value.clearData()
+  }
+  
+  // Clear selection
+  closePropertyPanel()
+}
+
 const openCreate = () => {
   form.name = ""
   form.description = ""
@@ -677,14 +1014,17 @@ const onSelectScenario = (id: string, closeDialog: boolean = false) => {
   if (s) {
     currentScenario.value = JSON.parse(JSON.stringify(s))
     currentScenarioImageSource.value = s.imageSourceId
-    // Normalize data
-    const nodes = currentScenario.value.config?.components || []
-    nodes.forEach((comp: any) => {
+    // Reset flow mode to simFlow when switching scenarios
+    flowMode.value = 'sim'
+    // Clear cached flow data
+    cachedFlowData.initFlow = null
+    cachedFlowData.simFlow = null
+    const initFlow = currentScenario.value.config?.initFlow || []
+    const simFlow = currentScenario.value.config?.simFlow || currentScenario.value.config?.components || []
+    ;[...initFlow, ...simFlow].forEach((comp: any) => {
        normalizeComponentRefs(comp.properties || {}, comp.type)
-       // Ensure hooks structure
        if (!comp.properties) comp.properties = {}
-       if (!comp.properties.hooks) comp.properties.hooks = { init: [], beforeExec: [], update: [], destroy: [] }
-       // Ensure conditions array for condition_judgment
+       comp.properties.hooks = normalizeHooks(comp.properties.hooks)
        if (comp.type === 'condition_judgment' && !comp.properties.conditions) {
           comp.properties.conditions = []
        }
@@ -703,12 +1043,75 @@ const onImageSourceChange = () => {
    }
 }
 
+const getConditionOutputPorts = (nodeProps: Record<string, any> | undefined) => {
+  const conditions = nodeProps?.conditions || []
+  if (!conditions.length) return []
+  const outputs = conditions.map((cond: any, idx: number) => {
+    const rawName = cond?.output || `onCondition_${idx + 1}`
+    const name = rawName.startsWith('on') ? rawName : `on${rawName}`
+    const label = cond?.label || `条件 ${idx + 1}`
+    return { name, label }
+  })
+  return outputs
+}
+
 const closePropertyPanel = () => {
    selectedNode.value = null
    selectedEdge.value = null
+   edgeOutputPort.value = ''
+   edgeInputPort.value = ''
    if (lfInstance.value) {
       lfInstance.value.graphModel.clearSelectElements()
    }
+}
+
+const deleteSelectedElement = () => {
+  if (!lfInstance.value) return
+  if (selectedNode.value) {
+    lfInstance.value.deleteNode(selectedNode.value.id)
+  } else if (selectedEdge.value) {
+    lfInstance.value.deleteEdge(selectedEdge.value.id)
+  }
+  closePropertyPanel()
+  ElMessage.success("已删除")
+}
+
+const confirmDeleteSelected = async () => {
+  if (isDeleteConfirming.value) return
+  isDeleteConfirming.value = true
+  const targetType = selectedEdge.value ? '连线' : (selectedNode.value ? '节点' : '')
+  if (!targetType) {
+    isDeleteConfirming.value = false
+    return
+  }
+  try {
+    await ElMessageBox.confirm(`确认删除当前${targetType}？`, "删除确认", {
+      type: "warning",
+      confirmButtonText: "删除",
+      cancelButtonText: "取消"
+    })
+    deleteSelectedElement()
+  } catch {
+    return
+  } finally {
+    isDeleteConfirming.value = false
+  }
+}
+
+const shouldIgnoreKeyEvent = (target: EventTarget | null) => {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable) return true
+  const tagName = target.tagName.toLowerCase()
+  if (['input', 'textarea', 'select'].includes(tagName)) return true
+  return !!target.closest('.cm-editor')
+}
+
+const onKeydown = (evt: KeyboardEvent) => {
+  if (evt.key !== 'Delete') return
+  if (shouldIgnoreKeyEvent(evt.target)) return
+  if (!selectedNode.value && !selectedEdge.value) return
+  evt.preventDefault()
+  confirmDeleteSelected()
 }
 
 // --- Drag & Drop ---
@@ -748,7 +1151,7 @@ const onDropNode = (payload: any) => {
   const properties: Record<string, any> = {
     name: payload.name || payload.type,
     type: payload.type,
-    hooks: { init: [], beforeExec: [], update: [], destroy: [] }
+    hooks: createDefaultHooks()
   }
   // Initialize conditions array for condition_judgment
   if (payload.type === 'condition_judgment') {
@@ -791,7 +1194,8 @@ const onHookDrop = (e: DragEvent, targetHookType: string, targetIndex: number) =
 
 // --- Hooks Management ---
 const addHook = (type: string) => {
-   if (!selectedNode.value.properties.hooks) selectedNode.value.properties.hooks = {}
+   if (!selectedNode.value?.properties) return
+   selectedNode.value.properties.hooks = normalizeHooks(selectedNode.value.properties.hooks)
    if (!selectedNode.value.properties.hooks[type]) selectedNode.value.properties.hooks[type] = []
    selectedNode.value.properties.hooks[type].push("")
    updateNodeData()
@@ -854,60 +1258,145 @@ const updateNodeData = () => {
       ...selectedNode.value.properties
    })
    // Also trigger re-render of Vue node if needed by updating 'name' in properties
+   if (selectedNode.value.type === 'condition_judgment') {
+    lfInstance.value.getNodeModelById(selectedNode.value.id)?.setProperties({ ...selectedNode.value.properties })
+   }
 }
 
 const updateEdgeConfig = () => {
    if (!selectedEdge.value || !lfInstance.value) return
+   if (isSyncingEdgePorts.value) return
+   if (!edgeOutputPort.value || !edgeInputPort.value) return
    const edgeModel = lfInstance.value.getEdgeModelById(selectedEdge.value.id)
-   if (edgeModel) {
-      edgeModel.updateText(selectedEdge.value.outputPort || 'output')
-      edgeModel.setProperties({
-         outputPort: selectedEdge.value.outputPort,
-         inputPort: selectedEdge.value.inputPort
-      })
+   if (!edgeModel) return
+   const outputPort = edgeOutputPort.value || 'output'
+   const inputPort = edgeInputPort.value || 'onInput'
+   let label = outputPort
+   const sourceNode = lfInstance.value.getNodeModelById(selectedEdge.value.sourceNodeId)
+   if (sourceNode?.type === 'condition_judgment') {
+     const outputs = getConditionOutputPorts(sourceNode.properties as Record<string, any>)
+     label = outputs.find((item) => item.name === outputPort)?.label || outputPort
+   } else {
+     const outputs = getLifecycleOutputs()
+     label = outputs.find((item) => item.name === outputPort)?.label || outputPort
    }
+   edgeModel.updateText(label)
+   edgeModel.setProperties({
+      outputPort,
+      inputPort
+   })
 }
+
 
 const saveScenario = async () => {
   if (!currentScenario.value || !lfInstance.value) return
-  const data = lfInstance.value.getGraphData()
+  const convertLfDataToComponents = (lfData: { nodes: any[], edges: any[] }, flowLabel: string) => {
+    const errors: string[] = []
+    const incomingCount: Record<string, number> = {}
+    const outgoingCount: Record<string, number> = {}
 
-  const nodes = (data.nodes || []).map((n: any) => {
-    const props = n.properties || {}
-    Object.values(props).forEach((prop: any) => {
-      if (prop && typeof prop === "object" && "paramsText" in prop) {
-        prop.params = parseParamsText(prop.paramsText)
-        delete prop.paramsText
+    ;(lfData.edges || []).forEach((e: any) => {
+      outgoingCount[e.sourceNodeId] = (outgoingCount[e.sourceNodeId] || 0) + 1
+      incomingCount[e.targetNodeId] = (incomingCount[e.targetNodeId] || 0) + 1
+    })
+
+    const nodes = (lfData.nodes || []).map((n: any) => {
+      const props = n.properties || {}
+      Object.values(props).forEach((prop: any) => {
+        if (prop && typeof prop === "object" && "paramsText" in prop) {
+          prop.params = parseParamsText(prop.paramsText)
+          delete prop.paramsText
+        }
+      })
+
+       props.hooks = normalizeHooks(props.hooks)
+
+      const compDef = components.value.find((c) => c.id === n.type)
+      if (compDef?.properties) {
+        compDef.properties.forEach((propDef: any) => {
+          const value = props[propDef.name]
+          if (propDef.required && (value === undefined || value === null || value === "")) {
+            errors.push(`${flowLabel}：${props.name || n.type} 缺少 ${propDef.label}`)
+          }
+          if (propDef.type === "json" && typeof value === "string" && value.trim()) {
+            try {
+              props[propDef.name] = JSON.parse(value)
+            } catch {
+              errors.push(`${flowLabel}：${props.name || n.type} ${propDef.label} 不是合法 JSON`)
+            }
+          }
+        })
+      }
+
+      if (n.type === 'condition_judgment' && !(props.conditions || []).length) {
+        errors.push(`${flowLabel}：${props.name || n.type} 需要至少一个条件输出`) 
+      }
+      if (compDef?.inputs?.length && !incomingCount[n.id]) {
+        errors.push(`${flowLabel}：${props.name || n.type} 缺少输入连接`)
+      }
+      const outputCount = n.type === 'condition_judgment'
+        ? (props.conditions || []).length
+        : (compDef?.outputs?.length || 0)
+      if (outputCount && !outgoingCount[n.id]) {
+        errors.push(`${flowLabel}：${props.name || n.type} 缺少输出连接`)
+      }
+
+      return {
+        id: n.id,
+        type: n.type,
+        name: props.name || n.text?.value || n.type,
+        position: { x: n.x, y: n.y },
+        properties: props,
+        connections: [],
       }
     })
 
-    if (!props.hooks) props.hooks = { init: [], beforeExec: [], update: [], destroy: [] }
+    ;(lfData.edges || []).forEach((e: any) => {
+      const source = nodes.find((n: any) => n.id === e.sourceNodeId)
+      if (source) {
+        source.connections = source.connections || []
+        source.connections.push({
+          output: e.properties?.outputPort || e.text?.value || e.text || "output",
+          target: e.targetNodeId,
+          input: e.properties?.inputPort || "onInput",
+        })
+      }
+    })
 
-    return {
-      id: n.id,
-      type: n.type,
-      name: props.name || n.text?.value || n.type,
-      position: { x: n.x, y: n.y },
-      properties: props,
-      connections: [],
+    nodes.forEach((node: any) => {
+      normalizeComponentRefs(node.properties, node.type)
+    })
+
+    return { nodes, errors }
+  }
+  
+  // Save current canvas to the appropriate cache
+  const currentData = lfInstance.value.getGraphData()
+  if (flowMode.value === 'init') {
+    cachedFlowData.initFlow = { 
+      nodes: currentData.nodes || [], 
+      edges: currentData.edges || [] 
     }
-  })
-
-  ;(data.edges || []).forEach((e: any) => {
-    const source = nodes.find((n: any) => n.id === e.sourceNodeId)
-    if (source) {
-      source.connections = source.connections || []
-      source.connections.push({
-        output: e.properties?.outputPort || e.text?.value || e.text || "output",
-        target: e.targetNodeId,
-        input: e.properties?.inputPort || "onInput",
-      })
+  } else {
+    cachedFlowData.simFlow = { 
+      nodes: currentData.nodes || [], 
+      edges: currentData.edges || [] 
     }
-  })
+  }
+  
+  // Convert both flows to component format
+  const initFlowResult = cachedFlowData.initFlow 
+    ? convertLfDataToComponents(cachedFlowData.initFlow, "初始化流程")
+    : { nodes: [], errors: [] }
+  const simFlowResult = cachedFlowData.simFlow 
+    ? convertLfDataToComponents(cachedFlowData.simFlow, "仿真流程")
+    : { nodes: [], errors: [] }
 
-  nodes.forEach((node: any) => {
-    normalizeComponentRefs(node.properties, node.type)
-  })
+  const errors = [...initFlowResult.errors, ...simFlowResult.errors]
+  if (errors.length) {
+    ElMessage.warning(errors[0])
+    return
+  }
 
   const payload = {
     name: currentScenario.value.name,
@@ -916,7 +1405,10 @@ const saveScenario = async () => {
     config: {
       ...currentScenario.value.config,
       imageSourceId: currentScenarioImageSource.value,
-      components: nodes,
+      initFlow: initFlowResult.nodes,
+      simFlow: simFlowResult.nodes,
+      // Keep components for backward compatibility (use simFlow)
+      components: simFlowResult.nodes,
     },
   }
 
@@ -931,6 +1423,10 @@ const getComponentProps = (type: string) => {
   return comp?.properties || []
 }
 
+const getLifecycleOutputs = () => {
+  return hookList.map((hook) => ({ name: hook.key, label: hook.label }))
+}
+
 const getSourceOutputs = (nodeId: string) => {
   if (!lfInstance.value) return []
   const data = lfInstance.value.getGraphData()
@@ -938,19 +1434,9 @@ const getSourceOutputs = (nodeId: string) => {
   if (!node) return []
   const comp = components.value.find((c) => c.id === node.type)
   if (node.type === 'condition_judgment') {
-    const conditions = node.properties?.conditions || []
-    const outputs = conditions.map((cond: any, idx: number) => {
-    const rawName = cond?.output || `onCondition_${idx + 1}`
-    const name = rawName.startsWith('on') ? rawName : `on${rawName}`
-      const label = cond?.label || `条件 ${idx + 1}`
-      return { name, label }
-    })
-    const defaultRaw = node.properties?.defaultOutput || 'onNoMatch'
-    const defaultName = defaultRaw.startsWith('on') ? defaultRaw : `on${defaultRaw}`
-    outputs.push({ name: defaultName, label: '未命中' })
-    return outputs
+    return getConditionOutputPorts(node.properties)
   }
-  return comp?.outputs || [{ name: 'output', label: '默认输出' }]
+  return getLifecycleOutputs()
 }
 
 const getTargetInputs = (nodeId: string) => {
@@ -973,12 +1459,24 @@ const getAvailableNodes = (excludeId: string) => {
 }
 
 const isDynamicParamField = (prop: any) => {
-   return ['positionParam', 'targetParam', 'matchField'].includes(prop.name) || prop.description?.includes('${flightData.')
+   return ['positionParam', 'targetParam', 'matchField'].includes(prop.name)
+     || prop.description?.includes('${flightData.')
+     || prop.description?.includes('${baseData.')
+     || prop.description?.includes('${input.')
 }
 
 const onFileUploaded = (propName: string, res: any) => {
-   if (selectedNode.value && res?.filePath) {
-      selectedNode.value.properties[propName] = res.filePath
+   const filePath = res?.filePath || res?.path
+   if (selectedNode.value && filePath) {
+      selectedNode.value.properties[propName] = filePath
+      if (propName === 'jsonFile') {
+        selectedNode.value.properties.filePath = filePath
+        selectedNode.value.properties.dataType = 'json'
+      }
+      if (propName === 'csvFile') {
+        selectedNode.value.properties.filePath = filePath
+        selectedNode.value.properties.dataType = 'csv'
+      }
       updateNodeData()
       ElMessage.success("上传成功")
    }
@@ -986,7 +1484,7 @@ const onFileUploaded = (propName: string, res: any) => {
 
 // Reuse existing helpers
 const normalizeComponentRefs = (props: Record<string, any>, componentId: string) => {
-   if (!props.hooks) props.hooks = { init: [], beforeExec: [], update: [], destroy: [] }
+   props.hooks = normalizeHooks(props.hooks)
    // Initialize conditions for condition_judgment
    if (componentId === 'condition_judgment') {
       if (!props.conditions) props.conditions = []
@@ -996,8 +1494,14 @@ const normalizeComponentRefs = (props: Record<string, any>, componentId: string)
    const comp = components.value.find((c) => c.id === componentId)
    if (!comp) return
    comp.properties?.forEach((prop: any) => {
-     if (prop.type !== "component_ref") return
-     const existing = props[prop.name]
+     if (prop.type === "json") {
+       const existingValue = props[prop.name]
+       if (existingValue && typeof existingValue === "object") {
+         props[prop.name] = JSON.stringify(existingValue, null, 2)
+       }
+     }
+      if (prop.type !== "component_ref") return
+      const existing = props[prop.name]
      if (existing && typeof existing === "object" && "ref" in existing) {
          if (!("paramsText" in existing)) {
            existing.paramsText = JSON.stringify(existing.params || [])
@@ -1049,10 +1553,29 @@ const initLogicFlow = () => {
            thickness: 2
         }
      },
-     background: {
-        backgroundColor: '#0f172a', // Use backgroundColor per LogicFlow docs
-     },
-     edgeType: 'glow-edge' // Use custom edge by default
+      background: {
+         backgroundColor: '#0f172a', // Use backgroundColor per LogicFlow docs
+      },
+      edgeType: 'glow-edge' // Use custom edge by default
+   })
+
+  lf.setTheme({
+    anchorLine: {
+      stroke: '#facc15',
+      strokeWidth: 2,
+      strokeDasharray: '6,4'
+    },
+    edgeText: {
+      fill: '#e2e8f0',
+      fontSize: 12,
+      fontWeight: 500,
+      background: {
+        fill: '#0f172a',
+        stroke: '#334155',
+        radius: 4,
+        height: 18
+      }
+    }
   })
   
   // Register custom edge
@@ -1067,9 +1590,9 @@ const initLogicFlow = () => {
      selectedNode.value = { ...data } // Copy
      // Refresh refs
      normalizeComponentRefs(selectedNode.value.properties, selectedNode.value.type)
-  })
-  
-  lf.on("edge:click", ({ data }) => {
+   })
+   
+  lf.on("edge:click", async ({ data }) => {
      selectedNode.value = null
      selectedEdge.value = {
         id: data.id,
@@ -1078,6 +1601,39 @@ const initLogicFlow = () => {
         outputPort: data.properties?.outputPort || data.text?.value || 'output',
         inputPort: data.properties?.inputPort || 'onInput'
      }
+     await nextTick()
+     const outputs = getSourceOutputs(data.sourceNodeId)
+     const inputs = getTargetInputs(data.targetNodeId)
+     const nextOutput = outputs.find((out) => out.name === selectedEdge.value.outputPort)?.name || outputs[0]?.name || ''
+     const nextInput = inputs.find((inp) => inp.name === selectedEdge.value.inputPort)?.name || inputs[0]?.name || ''
+     isSyncingEdgePorts.value = true
+     edgeOutputPort.value = nextOutput
+     edgeInputPort.value = nextInput
+     isSyncingEdgePorts.value = false
+  })
+
+  lf.on("edge:add", ({ data }) => {
+    const edgeModel = lf.getEdgeModelById(data.id)
+    if (!edgeModel) return
+    const sourceNode = lf.getNodeModelById(data.sourceNodeId)
+    const outputPort = data.sourceAnchorId || 'output'
+    const inputPort = data.targetAnchorId || 'onInput'
+    let label = outputPort
+    if (sourceNode?.type === 'condition_judgment') {
+      const outputs = getConditionOutputPorts(sourceNode.properties as Record<string, any>)
+      label = outputs.find((item) => item.name === outputPort)?.label || outputPort
+    } else {
+      const outputs = getLifecycleOutputs()
+      label = outputs.find((item) => item.name === outputPort)?.label || outputPort
+    }
+    edgeModel.updateText(label)
+    edgeModel.setProperties({ outputPort, inputPort })
+    if (selectedEdge.value?.id === data.id) {
+      isSyncingEdgePorts.value = true
+      edgeOutputPort.value = outputPort
+      edgeInputPort.value = inputPort
+      isSyncingEdgePorts.value = false
+    }
   })
   
   lf.on("blank:click", () => {
@@ -1097,10 +1653,13 @@ const initLogicFlow = () => {
 
 const loadScenarioToLf = (scenario: any) => {
   if (!lfInstance.value) return
-  const nodes = scenario.config?.components?.map((c: any) => {
+  
+  // Helper function to convert components to LogicFlow format
+  const convertComponentsToLfData = (components: any[]) => {
+    const nodes = (components || []).map((c: any) => {
       const props = c.properties || {}
       normalizeComponentRefs(props, c.type)
-      if (!props.hooks) props.hooks = { init: [], beforeExec: [], update: [], destroy: [] }
+      props.hooks = normalizeHooks(props.hooks)
       return {
         id: c.id,
         type: c.type,
@@ -1108,20 +1667,33 @@ const loadScenarioToLf = (scenario: any) => {
         y: c.position?.y || 200,
         properties: props,
       }
-  }) || []
-  
-  const edges = (scenario.config?.components || []).flatMap((c: any) => 
-     (c.connections || []).map((conn: any, i: number) => ({
+    })
+    
+    const edges = (components || []).flatMap((c: any) => 
+      (c.connections || []).map((conn: any, i: number) => ({
         id: `${c.id}_edge_${i}`,
-        type: 'glow-edge', // Use glow-edge
+        type: 'glow-edge',
         sourceNodeId: c.id,
         targetNodeId: conn.target,
         text: conn.output,
         properties: { outputPort: conn.output, inputPort: conn.input || 'onInput' }
-     }))
-  ) || []
-
-  lfInstance.value.render({ nodes, edges })
+      }))
+    )
+    
+    return { nodes, edges }
+  }
+  
+    // Load initFlow data (from scenario.config.initFlow or empty)
+    const initFlowComponents = scenario.config?.initFlow || []
+    cachedFlowData.initFlow = convertComponentsToLfData(initFlowComponents)
+    
+    // Load simFlow data (from scenario.config.simFlow, fallback to components for backward compatibility)
+    const simFlowComponents = scenario.config?.simFlow || scenario.config?.components || []
+    cachedFlowData.simFlow = convertComponentsToLfData(simFlowComponents)
+  
+  // Render the current mode's flow
+  const currentData = flowMode.value === 'init' ? cachedFlowData.initFlow : cachedFlowData.simFlow
+  lfInstance.value.render(currentData || { nodes: [], edges: [] })
 }
 
 // --- Lifecycle ---
@@ -1138,6 +1710,11 @@ watch(components, registerComponentNodes)
 onMounted(() => {
   initLogicFlow()
   initData()
+  window.addEventListener('keydown', onKeydown)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeydown)
 })
 </script>
 
@@ -1145,6 +1722,13 @@ onMounted(() => {
 /* Global styles for LogicFlow edges - simplified for performance */
 .lf-polyline-edge path {
   filter: drop-shadow(0 0 3px rgba(24, 144, 255, 0.5));
+}
+
+/* Dragging preview edge (anchor line) */
+.logicflow-container :deep(.lf-anchor-line path) {
+  stroke: #facc15 !important;
+  stroke-width: 2 !important;
+  stroke-dasharray: 6 4 !important;
 }
 </style>
 
@@ -1566,6 +2150,34 @@ onMounted(() => {
   color: var(--text-color-secondary);
 }
 
+/* Flow Mode Toggle (Bottom Center) */
+.flow-mode-toggle {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 90;
+  background: rgba(15, 23, 42, 0.9);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 4px;
+}
+
+.flow-mode-toggle .el-button-group {
+  display: flex;
+}
+
+.flow-mode-toggle .el-button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.flow-mode-toggle .mr-1 {
+  margin-right: 4px;
+}
+
 /* Zoom Controls Removed */
 
 /* Property Drawer Styles */
@@ -1621,6 +2233,11 @@ onMounted(() => {
   flex: 1;
 }
 
+.drawer-footer .drawer-delete-btn {
+  flex: 0 0 auto;
+  margin-right: auto;
+}
+
 /* Hooks Section (Existing) */
 .hooks-section {
   margin-top: 12px;
@@ -1638,9 +2255,25 @@ onMounted(() => {
   font-size: 12px;
   color: var(--text-color-secondary);
   margin-bottom: 10px;
-  text-transform: uppercase;
   letter-spacing: 0.5px;
   font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hook-title {
+  color: var(--text-color);
+  font-weight: 600;
+}
+
+.hook-desc {
+  font-size: 11px;
+  color: var(--text-color-secondary);
+}
+
+.code-editor-dialog :deep(.el-dialog__body) {
+  padding: 16px;
 }
 
 .hook-item {

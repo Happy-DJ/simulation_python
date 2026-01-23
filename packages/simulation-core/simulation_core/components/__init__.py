@@ -5,10 +5,14 @@ from .resource_coordinate import ResourceCoordinateComponent
 from .pathfinder import PathfinderComponent
 from .condition_judgment import ConditionJudgmentComponent
 from .destroyer import DestroyerComponent
+from .api_data import ApiDataComponent
+from .data_process import DataProcessComponent
 
 
 COMPONENT_REGISTRY = {
     "static_data": StaticDataComponent,
+    "api_data": ApiDataComponent,
+    "data_process": DataProcessComponent,
     "aircraft_generator": AircraftGeneratorComponent,
     "resource_coordinate": ResourceCoordinateComponent,
     "pathfinder": PathfinderComponent,

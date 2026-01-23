@@ -11,6 +11,7 @@ class PathfinderComponent(BaseComponent):
         self.path_map = {}
         self.default_path_id = None
         self.connect_threshold = None
+        self.algorithm = "dijkstra"
         
     def on_init(self):
         self.step_size = self.get_property("stepSize")
@@ -18,7 +19,10 @@ class PathfinderComponent(BaseComponent):
             self.step_size = self.context.get_shared("stepSize", 10)
         if self.step_size is None:
             self.step_size = 10
+        self.algorithm = self.get_property("algorithm", "dijkstra")
         self.connect_threshold = self.get_property("connectThreshold")
+        if self.connect_threshold is None:
+            self.connect_threshold = 0
         if self.connect_threshold is None:
             self.connect_threshold = max(self.step_size * 2, 20)
 
@@ -133,7 +137,7 @@ class PathfinderComponent(BaseComponent):
         points.append(point)
 
     def _move_to_endpoint(self, start_pos, end_pos):
-        spacing = max(self.step_size, 5)
+        spacing = max(int(self.step_size or 0), 5)
         dist = self._distance_xy(start_pos["x"], start_pos["y"], end_pos["x"], end_pos["y"])
         steps = max(2, int(dist / spacing) + 1)
         points = []
@@ -192,7 +196,7 @@ class PathfinderComponent(BaseComponent):
         nodes = []
         edges = {}
         endpoints = []
-        spacing = max(self.step_size, 5)
+        spacing = max(int(self.step_size or 0), 5)
         epsilon = 1e-6
 
         def add_node(x, y, tags=None):
@@ -302,11 +306,37 @@ class PathfinderComponent(BaseComponent):
         path.reverse()
         return path
 
+    def _astar(self, nodes, edges, start, goal):
+        open_set = [(0.0, start)]
+        came_from = {}
+        g_score = {start: 0.0}
+        f_score = {start: self._distance_xy(nodes[start]["x"], nodes[start]["y"], nodes[goal]["x"], nodes[goal]["y"])}
+
+        while open_set:
+            _, current = heapq.heappop(open_set)
+            if current == goal:
+                path = [goal]
+                while path[-1] in came_from:
+                    path.append(came_from[path[-1]])
+                path.reverse()
+                return path
+
+            for neighbor, weight in edges.get(current, []):
+                tentative = g_score[current] + weight
+                if tentative < g_score.get(neighbor, float("inf")):
+                    came_from[neighbor] = current
+                    g_score[neighbor] = tentative
+                    f_score[neighbor] = tentative + self._distance_xy(nodes[neighbor]["x"], nodes[neighbor]["y"], nodes[goal]["x"], nodes[goal]["y"])
+                    heapq.heappush(open_set, (f_score[neighbor], neighbor))
+        return []
+
     def _build_route_points(self, start_pos, target_pos, path_id=None):
         path_ids = [path_id] if path_id else None
         nodes, edges = self._build_graph(path_ids)
         if not nodes:
             return []
+        if str(self.algorithm).lower() == "direct":
+            return self._move_to_endpoint(start_pos, target_pos)
         endpoints = self._build_endpoints(path_ids)
         if not endpoints:
             return []
@@ -330,7 +360,11 @@ class PathfinderComponent(BaseComponent):
         start_node = local_nodes[start_idx]
         start_dist = self._distance_xy(start_pos["x"], start_pos["y"], start_node["x"], start_node["y"])
         self._add_edge(local_edges, start_virtual, start_idx, start_dist)
-        path_indices = self._dijkstra(local_edges, start_virtual, target_idx)
+        algo = str(self.algorithm).lower()
+        if algo == "astar":
+            path_indices = self._astar(local_nodes, local_edges, start_virtual, target_idx)
+        else:
+            path_indices = self._dijkstra(local_edges, start_virtual, target_idx)
         if not path_indices:
             return []
         route_points = []

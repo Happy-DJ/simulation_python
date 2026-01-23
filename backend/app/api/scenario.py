@@ -66,6 +66,11 @@ def _sync_workspace_config(scenario: ScenarioModel, image_source_config: Dict[st
         base_data["imageSource"] = image_source_config
     scenario_config["baseData"] = base_data
 
+    if scenario_config.get("simFlow") is None and isinstance(scenario_config.get("components"), list):
+        scenario_config["simFlow"] = scenario_config.get("components", [])
+    if scenario_config.get("initFlow") is None:
+        scenario_config["initFlow"] = []
+
     (workspace_dir / "config" / "scenario.json").write_text(
         json.dumps(scenario_config, ensure_ascii=False, indent=2),
         encoding="utf-8"
@@ -374,6 +379,8 @@ def create_workspace_for_scenario(scenario: ScenarioModel) -> Path:
 
     scenario_config = ScenarioConfig().model_dump()
     scenario_config["baseData"] = {}
+    scenario_config["initFlow"] = []
+    scenario_config["simFlow"] = scenario_config.get("components", [])
     (workspace_dir / "config" / "scenario.json").write_text(
         json.dumps(scenario_config, ensure_ascii=False, indent=2),
         encoding="utf-8"
@@ -415,7 +422,8 @@ def create_workspace_for_scenario(scenario: ScenarioModel) -> Path:
         "numpy\n"
         "pydantic\n"
         "pydantic-settings\n"
-        "python-dateutil\n",
+        "python-dateutil\n"
+        "requests\n",
         encoding="utf-8"
     )
 
@@ -474,15 +482,62 @@ def get_builtin_components():
         {
             "id": "static_data",
             "name": "静态数据",
-            "description": "加载Excel航班计划数据",
+            "description": "加载JSON/CSV数据",
             "category": "data",
             "icon": "document",
             "properties": [
-                {"name": "filePath", "label": "数据文件", "type": "file", "required": True}
+                {"name": "filePath", "label": "数据文件", "type": "file", "required": True},
+                {"name": "dataType", "label": "数据类型", "type": "select", "options": [
+                    {"value": "json", "label": "JSON"},
+                    {"value": "csv", "label": "CSV"}
+                ], "default": "json"},
+                {"name": "jsonFile", "label": "JSON文件", "type": "file", "accept": "json"},
+                {"name": "csvFile", "label": "CSV文件", "type": "file", "accept": "csv"},
+                {"name": "outputKey", "label": "输出键", "type": "string", "required": True, "default": "staticData"}
             ],
             "inputs": [],
             "outputs": [{"name": "onDataLoaded", "label": "数据加载完成"}],
             "methods": [{"name": "getData", "label": "获取数据", "returns": "List"}]
+        },
+        {
+            "id": "api_data",
+            "name": "API数据",
+            "description": "调用外部API获取数据",
+            "category": "data",
+            "icon": "connection",
+            "properties": [
+                {"name": "url", "label": "请求地址", "type": "string", "required": True},
+                {"name": "method", "label": "请求方法", "type": "select", "options": [
+                    {"value": "GET", "label": "GET"},
+                    {"value": "POST", "label": "POST"}
+                ], "default": "GET"},
+                {"name": "token", "label": "Token", "type": "string"},
+                {"name": "headers", "label": "请求头", "type": "json"},
+                {"name": "params", "label": "请求参数", "type": "json"},
+                {"name": "body", "label": "请求体", "type": "json"},
+                {"name": "outputKey", "label": "输出键", "type": "string", "required": True, "default": "apiData"}
+            ],
+            "inputs": [],
+            "outputs": [
+                {"name": "onSuccess", "label": "请求成功"},
+                {"name": "onError", "label": "请求失败"}
+            ],
+            "methods": []
+        },
+        {
+            "id": "data_process",
+            "name": "数据处理",
+            "description": "根据表达式处理数据",
+            "category": "data",
+            "icon": "setting",
+            "properties": [
+                {"name": "inputKey", "label": "输入键", "type": "string", "required": True},
+                {"name": "expression", "label": "表达式", "type": "string", "required": True, "description": "支持 ${baseData.xxx} / ${input.xxx}"},
+                {"name": "outputKey", "label": "输出键", "type": "string", "required": True, "default": "processedData"}
+            ],
+            "inputs": [],
+            "outputs": [{"name": "onProcessed", "label": "处理完成"}],
+            "methods": []
         },
         {
             "id": "aircraft_generator",
@@ -527,6 +582,11 @@ def get_builtin_components():
             "icon": "route",
             "properties": [
                 {"name": "stepSize", "label": "步长(像素/秒)", "type": "number", "default": 10},
+                {"name": "algorithm", "label": "算法", "type": "select", "options": [
+                    {"value": "dijkstra", "label": "Dijkstra"},
+                    {"value": "astar", "label": "A*"},
+                    {"value": "direct", "label": "直线"}
+                ], "default": "dijkstra"},
                 {"name": "targetSource", "label": "目标坐标源", "type": "component_ref", "default": {"method": "getPosition", "params": []}},
                 {"name": "targetParam", "label": "目标参数", "type": "string", "default": "${flightData.机位}", "description": "目标方法参数，支持${flightData.xxx}动态取值"}
             ],
@@ -549,7 +609,7 @@ def get_builtin_components():
                 {"name": "defaultOutput", "label": "默认输出", "type": "string", "default": "onNoMatch"}
             ],
             "inputs": [{"name": "check", "label": "触发判断"}],
-            "outputs": [{"name": "onNoMatch", "label": "未命中"}],
+            "outputs": [],
             "methods": []
         },
         {

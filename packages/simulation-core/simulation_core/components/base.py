@@ -18,11 +18,23 @@ class BaseComponent:
         
     def on_update(self, current_time):
         pass
+
+    def on_late_update(self, current_time):
+        pass
         
     def on_end(self):
         pass
         
     def on_destroy(self):
+        pass
+
+    def on_pause(self):
+        pass
+
+    def on_resume(self):
+        pass
+
+    def on_stop(self):
         pass
         
     def handle_event(self, event_type, event_data):
@@ -34,42 +46,25 @@ class BaseComponent:
     def resolve_dynamic_param(self, param_str: str, context_data: Dict[str, Any]) -> Any:
         if not isinstance(param_str, str):
             return param_str
-        
-        match = re.match(r"^\$\{flightData\.(.+)\}$", param_str)
-        if not match:
-            return param_str
-        
-        flight_data = context_data.get("flightData")
-        if not isinstance(flight_data, dict):
-            return param_str
-        
-        field_path = match.group(1)
-        value = flight_data
-        for part in field_path.split("."):
-            if isinstance(value, dict):
-                value = value.get(part)
-            else:
-                value = getattr(value, part, None)
-        
-        return value if value is not None else param_str
 
-        
-        match = re.match(r"^\$\{flightData\.(.+)\}$", param_str)
+        match = re.match(r"^\$\{([a-zA-Z0-9_]+)(?:\.(.+))?\}$", param_str)
         if not match:
             return param_str
-        
-        flight_data = context_data.get("flightData")
-        if not isinstance(flight_data, dict):
+
+        root_key = match.group(1)
+        field_path = match.group(2)
+        value = context_data.get(root_key)
+        if value is None and self.context:
+            value = self.context.get_shared(root_key)
+        if value is None:
             return param_str
-        
-        field_path = match.group(1)
-        value = flight_data
-        for part in field_path.split("."):
-            if isinstance(value, dict):
-                value = value.get(part)
-            else:
-                value = getattr(value, part, None)
-        
+
+        if field_path:
+            for part in field_path.split("."):
+                if isinstance(value, dict):
+                    value = value.get(part)
+                else:
+                    value = getattr(value, part, None)
         return value if value is not None else param_str
     
     def resolve_all_params(self, params: list, context_data: Dict[str, Any]) -> list:
@@ -78,39 +73,6 @@ class BaseComponent:
     def call_ref(self, ref_config, *args, **kwargs):
         if not self.context:
             return None
-        if not isinstance(ref_config, dict):
-            logger.warning(f"Component {self.id} call_ref expects dict config, got {type(ref_config)}")
-            return None
-        ref_id = ref_config.get("ref")
-        method_name = ref_config.get("method")
-        params = ref_config.get("params", [])
-        
-        component = self.context.get(ref_id)
-        if component and method_name and hasattr(component, method_name):
-            method = getattr(component, method_name)
-            all_params = list(params) + list(args)
-            return method(*all_params, **kwargs)
-        return None
-    
-    def call_ref_with_context(self, ref_config, context_data: Dict[str, Any], *args, **kwargs):
-        if not self.context:
-            return None
-        if not isinstance(ref_config, dict):
-            logger.warning(f"Component {self.id} call_ref_with_context expects dict config, got {type(ref_config)}")
-            return None
-        ref_id = ref_config.get("ref")
-        method_name = ref_config.get("method")
-        params = ref_config.get("params", [])
-        
-        resolved_params = self.resolve_all_params(params, context_data)
-        
-        component = self.context.get(ref_id)
-        if component and method_name and hasattr(component, method_name):
-            method = getattr(component, method_name)
-            all_params = resolved_params + list(args)
-            return method(*all_params, **kwargs)
-        return None
-
         if not isinstance(ref_config, dict):
             logger.warning(f"Component {self.id} call_ref expects dict config, got {type(ref_config)}")
             return None
