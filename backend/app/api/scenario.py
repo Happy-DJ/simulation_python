@@ -546,9 +546,7 @@ def get_builtin_components():
             "category": "generator",
             "icon": "plane",
             "properties": [
-                {"name": "dataSource", "label": "数据源", "type": "component_ref", "required": True, "default": {"method": "getData", "params": []}},
-                {"name": "positionSource", "label": "位置源", "type": "component_ref", "required": True, "default": {"method": "getPosition", "params": []}},
-                {"name": "positionParam", "label": "位置参数", "type": "string", "default": "${flightData.跑道编号}", "description": "位置方法参数，支持${flightData.xxx}动态取值"}
+                {"name": "positionParam", "label": "位置参数", "type": "string", "required": True, "default": "${flightData.跑道编号}", "description": "位置方法参数，必须使用${模板}语法，如${flightData.跑道编号}"}
             ],
             "inputs": [],
             "outputs": [{"name": "onAircraftCreated", "label": "航空器创建事件"}],

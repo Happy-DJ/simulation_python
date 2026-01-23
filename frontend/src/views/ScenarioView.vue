@@ -168,12 +168,21 @@
                   <el-form-item label="节点ID">
                     <el-input v-model="selectedNode.id" disabled />
                   </el-form-item>
+                  <el-form-item label="编码">
+                    <template #label>
+                      <span>编码</span>
+                      <el-tooltip content="全局唯一标识，用于组件间引用" placement="top">
+                        <el-icon class="ml-1 text-primary cursor-help"><InfoFilled /></el-icon>
+                      </el-tooltip>
+                    </template>
+                    <el-input v-model="selectedNode.properties.code" placeholder="组件编码" />
+                  </el-form-item>
                   <el-form-item label="名称">
-                    <el-input v-model="selectedNode.name" @change="updateNodeData" />
+                    <el-input v-model="selectedNode.properties.name" placeholder="组件名称" />
                   </el-form-item>
                   
                   <el-divider>组件参数</el-divider>
-                  <template v-for="prop in getComponentProps(selectedNode.type)" :key="prop.name">
+                  <template v-for="prop in getComponentProps(selectedNode.type).filter(p => p.type !== 'component_ref')" :key="prop.name">
                     <el-form-item :label="prop.label">
                       <template #label>
                         <span>{{ prop.label }}</span>
@@ -182,10 +191,10 @@
                         </el-tooltip>
                       </template>
                       <template v-if="prop.type === 'string'">
-                        <el-input v-model="selectedNode.properties[prop.name]" :placeholder="prop.default || ''" @change="updateNodeData"/>
+                        <el-input v-model="selectedNode.properties[prop.name]" :placeholder="prop.default || ''"/>
                       </template>
-                      <el-input-number v-else-if="prop.type === 'number'" v-model="selectedNode.properties[prop.name]" @change="updateNodeData" :controls="false" />
-                      <el-select v-else-if="prop.type === 'select'" v-model="selectedNode.properties[prop.name]" @change="updateNodeData">
+                      <el-input-number v-else-if="prop.type === 'number'" v-model="selectedNode.properties[prop.name]" :controls="false" />
+                      <el-select v-else-if="prop.type === 'select'" v-model="selectedNode.properties[prop.name]">
                         <el-option v-for="opt in prop.options || []" :key="opt.value" :label="opt.label" :value="opt.value" />
                       </el-select>
                       <!-- Conditions Editor for condition_judgment -->
@@ -215,10 +224,10 @@
                                     <el-icon class="ml-1 text-primary cursor-help"><InfoFilled /></el-icon>
                                   </el-tooltip>
                                 </template>
-                                <el-input v-model="cond.field" placeholder="${flightData.status}" @change="updateNodeData" />
+                                <el-input v-model="cond.field" placeholder="${flightData.status}" />
                               </el-form-item>
                               <el-form-item label="运算符" size="small">
-                                <el-select v-model="cond.operator" @change="updateNodeData">
+                                <el-select v-model="cond.operator">
                                   <el-option value="==" label="等于 (==)" />
                                   <el-option value="!=" label="不等于 (!=)" />
                                   <el-option value=">" label="大于 (>)" />
@@ -232,10 +241,10 @@
                                 </el-select>
                               </el-form-item>
                               <el-form-item label="值" size="small">
-                                <el-input v-model="cond.value" placeholder="比较值" @change="updateNodeData" />
+                                <el-input v-model="cond.value" placeholder="比较值" />
                               </el-form-item>
                               <el-form-item label="输出标签" size="small">
-                                <el-input v-model="cond.label" placeholder="如: 到达" @change="updateNodeData" />
+                                <el-input v-model="cond.label" placeholder="如: 到达" />
                               </el-form-item>
                               <el-form-item label="输出端口名" size="small">
                                 <template #label>
@@ -244,7 +253,7 @@
                                     <el-icon class="ml-1 text-primary cursor-help"><InfoFilled /></el-icon>
                                   </el-tooltip>
                                 </template>
-                                <el-input v-model="cond.output" :placeholder="`onCondition_${idx + 1}`" @change="updateNodeData">
+                                <el-input v-model="cond.output" :placeholder="`onCondition_${idx + 1}`">
                                   <template #prefix><span class="output-prefix">on</span></template>
                                 </el-input>
                                 <div class="field-hint">端口名将自动补全 'on' 前缀</div>
@@ -256,16 +265,7 @@
                           </el-button>
                         </div>
                       </template>
-                      <template v-else-if="prop.type === 'component_ref'">
-                        <div class="ref-group">
-                          <el-select v-model="selectedNode.properties[prop.name].ref" placeholder="选择组件" @change="updateNodeData">
-                            <el-option v-for="n in getAvailableNodes(selectedNode.id)" :key="n.id" :label="n.name" :value="n.id" />
-                          </el-select>
-                          <el-input v-model="selectedNode.properties[prop.name].method" placeholder="方法名" @change="updateNodeData"/>
-                          <el-input v-model="selectedNode.properties[prop.name].paramsText" placeholder="参数 [ ]" @change="updateNodeData"/>
-                        </div>
-                      </template>
-                      <el-select v-else-if="prop.type === 'image_source_ref'" v-model="selectedNode.properties[prop.name]" @change="updateNodeData">
+                      <el-select v-else-if="prop.type === 'image_source_ref'" v-model="selectedNode.properties[prop.name]">
                         <el-option v-for="img in imageStore.imageSources" :key="img.id" :label="img.name" :value="img.id" />
                       </el-select>
                       <el-upload v-else-if="prop.type === 'file'" :action="getUploadUrl(prop)" :show-file-list="false" :on-success="(res: any) => onFileUploaded(prop.name, res)">
@@ -278,7 +278,6 @@
                           type="textarea" 
                           :rows="3" 
                           :placeholder="prop.default || '{}'"
-                          @change="updateNodeData"
                         />
                         <div class="field-hint">JSON 格式，如: {"key": "value"}</div>
                       </template>
@@ -290,14 +289,12 @@
                 <el-form label-position="top" size="small">
                   <el-form-item label="源节点"><el-input :value="selectedEdge.sourceNodeId" disabled /></el-form-item>
                   <el-form-item label="目标节点"><el-input :value="selectedEdge.targetNodeId" disabled /></el-form-item>
-                  <el-form-item label="输出端口">
-                    <el-select v-model="edgeOutputPort" @change="updateEdgeConfig" :key="`edge-output-${selectedEdge.id}`" :disabled="isSyncingEdgePorts">
+                  <el-form-item label="执行生命周期">
+                    <!-- 判断组件的条件连线：直接展示条件名，禁止修改 -->
+                    <el-input v-if="isEdgeFromCondition" :value="conditionEdgeLabel" disabled />
+                    <!-- 普通连线：下拉选择生命周期 -->
+                    <el-select v-else v-model="edgeOutputPort" @change="updateEdgeConfig" :key="`edge-output-${selectedEdge.id}`" :disabled="isSyncingEdgePorts">
                       <el-option v-for="out in cachedEdgeOutputOptions" :key="out.name" :label="out.label" :value="out.name" />
-                    </el-select>
-                  </el-form-item>
-                  <el-form-item label="输入端口">
-                    <el-select v-model="edgeInputPort" @change="updateEdgeConfig" :key="`edge-input-${selectedEdge.id}`" :disabled="isSyncingEdgePorts">
-                      <el-option v-for="inp in cachedEdgeInputOptions" :key="inp.name" :label="inp.label" :value="inp.name" />
                     </el-select>
                   </el-form-item>
                 </el-form>
@@ -318,40 +315,29 @@
                   <div class="hooks-section">
                     <div v-for="hookItem in hookList" :key="hookItem.key" class="hook-group">
                       <div class="hook-label">
-                        <div class="hook-title">{{ hookItem.label }}</div>
-                        <div class="hook-desc">{{ hookItem.desc }}</div>
+                        <span class="hook-title">{{ hookItem.label }}</span>
+                        <span class="hook-desc">{{ hookItem.desc }}</span>
                       </div>
-                      <div 
-                        v-for="(code, idx) in (selectedNode.properties.hooks?.[hookItem.key] || [])" 
-                        :key="idx" 
-                        class="hook-item"
-                        draggable="true"
-                        @dragstart="onHookDragStart($event, hookItem.key, idx)"
-                        @dragover.prevent
-                        @drop="onHookDrop($event, hookItem.key, idx)"
-                      >
-                        <div class="hook-drag-handle"><el-icon><Rank /></el-icon></div>
-                         <el-input v-model="selectedNode.properties.hooks[hookItem.key][idx]" placeholder="输入逻辑..." @change="updateNodeData">
-                          <template #suffix>
-                             <el-icon class="cursor-pointer hover-primary" @click="openCodeEditor(hookItem.key, idx)"><FullScreen /></el-icon>
-                          </template>
-                          <template #append>
-                            <el-button @click="removeHook(hookItem.key, idx)"><el-icon><Delete /></el-icon></el-button>
-                          </template>
-                        </el-input>
+                      <div class="hook-item">
+                        <el-input 
+                          v-model="selectedNode.properties.hooks[hookItem.key]" 
+                          type="textarea"
+                          :rows="3"
+                          placeholder="输入逻辑代码..."
+                          resize="vertical"
+                        />
+                        <div class="hook-actions">
+                          <el-button size="small" text @click="openCodeEditor(hookItem.key, 0)">
+                            <el-icon><FullScreen /></el-icon> 全屏编辑
+                          </el-button>
+                          <el-button size="small" text type="danger" @click="clearHook(hookItem.key)" v-if="selectedNode.properties.hooks?.[hookItem.key]">
+                            <el-icon><Delete /></el-icon> 清空
+                          </el-button>
+                        </div>
                       </div>
-                       <el-button size="small" style="width:100%" @click="addHook(hookItem.key)" class="add-hook-btn">
-                        <el-icon><Plus /></el-icon> 添加 Hook
-                       </el-button>
                     </div>
                   </div>
                 </el-form>
-              </div>
-            </el-tab-pane>
-            
-            <el-tab-pane name="dataMapping" label="数据映射" v-if="selectedNode">
-              <div class="property-content">
-                <el-empty description="暂无数据映射配置" :image-size="60" />
               </div>
             </el-tab-pane>
           </el-tabs>
@@ -538,6 +524,31 @@ const expandedComponentCategories = reactive<Record<string, boolean>>({
 
 const toggleComponentCategory = (key: string) => {
   expandedComponentCategories[key] = !expandedComponentCategories[key]
+}
+
+// 生成唯一编码：组件类型_随机4位字符
+const generateUniqueCode = (type: string): string => {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+  let randomPart = ''
+  for (let i = 0; i < 4; i++) {
+    randomPart += chars.charAt(Math.floor(Math.random() * chars.length))
+  }
+  return `${type}_${randomPart}`
+}
+
+// 检查编码是否在当前画布中唯一
+const isCodeUnique = (code: string, excludeNodeId?: string): boolean => {
+  if (!lfInstance.value) return true
+  const data = lfInstance.value.getGraphData()
+  return !(data.nodes || []).some((n: any) => 
+    n.properties?.code === code && n.id !== excludeNodeId
+  )
+}
+
+// 获取组件的中文名称
+const getComponentName = (type: string): string => {
+  const comp = components.value.find((c) => c.id === type)
+  return comp?.name || type
 }
 
 const getCategoryComponents = (categoryKey: string) => {
@@ -747,6 +758,21 @@ const isDeleteConfirming = ref(false)
 const edgeOutputPort = ref('')
 const edgeInputPort = ref('')
 const isSyncingEdgePorts = ref(false)
+// 判断当前选中的边是否来自判断组件
+const isEdgeFromCondition = computed(() => {
+  if (!selectedEdge.value || !lfInstance.value) return false
+  const sourceNode = lfInstance.value.getNodeModelById(selectedEdge.value.sourceNodeId)
+  return sourceNode?.type === 'condition_judgment'
+})
+// 获取条件连线的条件标签
+const conditionEdgeLabel = computed(() => {
+  if (!isEdgeFromCondition.value || !selectedEdge.value || !lfInstance.value) return ''
+  const sourceNode = lfInstance.value.getNodeModelById(selectedEdge.value.sourceNodeId)
+  if (!sourceNode) return ''
+  const outputs = getConditionOutputPorts(sourceNode.properties as Record<string, any>)
+  const output = outputs.find((o: any) => o.name === edgeOutputPort.value)
+  return output?.label || edgeOutputPort.value
+})
 const currentScenario = ref<any>(null)
 const currentScenarioImageSource = ref<string | undefined>(undefined)
 const scenarioManagerVisible = ref(false)
@@ -819,14 +845,14 @@ const hookList = [
 ]
 
 const createDefaultHooks = () => ({
-  init: [],
-  start: [],
-  update: [],
-  lateUpdate: [],
-  pause: [],
-  resume: [],
-  stop: [],
-  destroy: []
+  init: '',
+  start: '',
+  update: '',
+  lateUpdate: '',
+  pause: '',
+  resume: '',
+  stop: '',
+  destroy: ''
 })
 
 const normalizeHooks = (hooks: Record<string, any> | undefined) => {
@@ -834,8 +860,15 @@ const normalizeHooks = (hooks: Record<string, any> | undefined) => {
     ...createDefaultHooks(),
     ...(hooks || {})
   }
-  if (!normalized.start?.length && hooks?.beforeExec?.length) {
-    normalized.start = [...hooks.beforeExec]
+  // 兼容旧数据：如果是数组则取第一个元素
+  Object.keys(normalized).forEach(key => {
+    if (Array.isArray(normalized[key])) {
+      normalized[key] = normalized[key][0] || ''
+    }
+  })
+  // 兼容旧的 beforeExec 字段
+  if (!normalized.start && hooks?.beforeExec) {
+    normalized.start = Array.isArray(hooks.beforeExec) ? hooks.beforeExec[0] || '' : hooks.beforeExec
   }
   return normalized
 }
@@ -896,14 +929,18 @@ const extensions = computed(() => {
 const openCodeEditor = (hook: string, idx: number) => {
   if (!selectedNode.value) return
   editingHook.value = { type: hook, index: idx }
-  editingCode.value = selectedNode.value.properties.hooks[hook][idx] || ""
+  // hooks 现在是字符串而非数组
+  editingCode.value = selectedNode.value.properties.hooks?.[hook] || ""
   codeEditorVisible.value = true
 }
 
 const saveCodeEditor = () => {
   if (editingHook.value && selectedNode.value) {
-    selectedNode.value.properties.hooks[editingHook.value.type][editingHook.value.index] = editingCode.value
-    updateNodeData()
+    // hooks 现在是字符串而非数组
+    if (!selectedNode.value.properties.hooks) {
+      selectedNode.value.properties.hooks = createDefaultHooks()
+    }
+    selectedNode.value.properties.hooks[editingHook.value.type] = editingCode.value
   }
   codeEditorVisible.value = false
 }
@@ -1058,6 +1095,8 @@ const getConditionOutputPorts = (nodeProps: Record<string, any> | undefined) => 
 // 缓存的边输出/输入端口选项 - 避免模板中重复调用函数导致递归更新
 const cachedEdgeOutputOptions = ref<Array<{name: string, label: string}>>([])
 const cachedEdgeInputOptions = ref<Array<{name: string, label: string}>>([])
+// 缓存的可用节点列表 - 用于 component_ref 类型的选择器
+const cachedAvailableNodes = ref<Array<{id: string, name: string}>>([])
 
 const closePropertyPanel = () => {
    selectedNode.value = null
@@ -1066,6 +1105,7 @@ const closePropertyPanel = () => {
    edgeInputPort.value = ''
    cachedEdgeOutputOptions.value = []
    cachedEdgeInputOptions.value = []
+   cachedAvailableNodes.value = []
    if (lfInstance.value) {
       lfInstance.value.graphModel.clearSelectElements()
    }
@@ -1154,8 +1194,14 @@ const onDropNodeFromSidebar = (e: DragEvent) => {
 
 const onDropNode = (payload: any) => {
   const id = `${payload.type}_${Date.now()}`
+  // 生成唯一编码
+  let code = generateUniqueCode(payload.type)
+  while (!isCodeUnique(code)) {
+    code = generateUniqueCode(payload.type)
+  }
   const properties: Record<string, any> = {
-    name: payload.name || payload.type,
+    name: getComponentName(payload.type), // 使用组件中文名称作为默认名称
+    code, // 唯一编码
     type: payload.type,
     hooks: createDefaultHooks()
   }
@@ -1199,17 +1245,18 @@ const onHookDrop = (e: DragEvent, targetHookType: string, targetIndex: number) =
 }
 
 // --- Hooks Management ---
-const addHook = (type: string) => {
+// 每个生命周期只能有一个 hook，存储为字符串而非数组
+const setHook = (type: string, value: string) => {
    if (!selectedNode.value?.properties) return
-   selectedNode.value.properties.hooks = normalizeHooks(selectedNode.value.properties.hooks)
-   if (!selectedNode.value.properties.hooks[type]) selectedNode.value.properties.hooks[type] = []
-   selectedNode.value.properties.hooks[type].push("")
-   updateNodeData()
+   if (!selectedNode.value.properties.hooks) {
+     selectedNode.value.properties.hooks = {}
+   }
+   selectedNode.value.properties.hooks[type] = value
 }
 
-const removeHook = (type: string, idx: number) => {
-   selectedNode.value.properties.hooks[type].splice(idx, 1)
-   updateNodeData()
+const clearHook = (type: string) => {
+   if (!selectedNode.value?.properties?.hooks) return
+   selectedNode.value.properties.hooks[type] = ''
 }
 
 // --- Condition Management for condition_judgment ---
@@ -1259,6 +1306,27 @@ const onConditionDrop = (e: DragEvent, targetIndex: number) => {
 
 const updateNodeData = () => {
    if (!lfInstance.value || !selectedNode.value) return
+   
+   // 校验编码唯一性
+   const code = selectedNode.value.properties?.code
+   if (code && !isCodeUnique(code, selectedNode.value.id)) {
+     ElMessage.error('编码已存在，请使用其他编码')
+     return
+   }
+   
+   // 校验航空器生成组件的位置参数必填和模板语法
+   if (selectedNode.value.type === 'aircraft_generator') {
+     const positionParam = selectedNode.value.properties?.positionParam
+     if (!positionParam || !positionParam.trim()) {
+       ElMessage.error('位置参数为必填项')
+       return
+     }
+     if (!positionParam.includes('${')) {
+       ElMessage.error('位置参数必须使用 ${模板} 语法，如 ${flightData.跑道编号}')
+       return
+     }
+   }
+   
    // Update the LogicFlow model
    lfInstance.value.setProperties(selectedNode.value.id, {
       ...selectedNode.value.properties
@@ -1267,6 +1335,8 @@ const updateNodeData = () => {
    if (selectedNode.value.type === 'condition_judgment') {
     lfInstance.value.getNodeModelById(selectedNode.value.id)?.setProperties({ ...selectedNode.value.properties })
    }
+   
+   ElMessage.success('已应用更改')
 }
 
 const updateEdgeConfig = () => {
@@ -1337,6 +1407,17 @@ const saveScenario = async () => {
       if (n.type === 'condition_judgment' && !(props.conditions || []).length) {
         errors.push(`${flowLabel}：${props.name || n.type} 需要至少一个条件输出`) 
       }
+      
+      // 航空器生成组件位置参数校验
+      if (n.type === 'aircraft_generator') {
+        const positionParam = props.positionParam
+        if (!positionParam || !positionParam.trim()) {
+          errors.push(`${flowLabel}：${props.name || n.type} 位置参数为必填项`)
+        } else if (!positionParam.includes('${')) {
+          errors.push(`${flowLabel}：${props.name || n.type} 位置参数必须使用 \${模板} 语法`)
+        }
+      }
+      
       if (compDef?.inputs?.length && !incomingCount[n.id]) {
         errors.push(`${flowLabel}：${props.name || n.type} 缺少输入连接`)
       }
@@ -1591,11 +1672,13 @@ const initLogicFlow = () => {
      model: GlowEdgeModel
   })
   
-  lf.on("node:click", ({ data, isSelected }) => {
-     selectedEdge.value = null
-     selectedNode.value = { ...data } // Copy
-     // Refresh refs
-     normalizeComponentRefs(selectedNode.value.properties, selectedNode.value.type)
+   lf.on("node:click", ({ data, isSelected }) => {
+      selectedEdge.value = null
+      selectedNode.value = { ...data } // Copy
+      // Refresh refs
+      normalizeComponentRefs(selectedNode.value.properties, selectedNode.value.type)
+      // 缓存可用节点列表，避免模板中重复调用 getAvailableNodes
+      cachedAvailableNodes.value = getAvailableNodes(data.id)
    })
    
   lf.on("edge:click", async ({ data }) => {
@@ -1606,7 +1689,7 @@ const initLogicFlow = () => {
         id: data.id,
         sourceNodeId: data.sourceNodeId,
         targetNodeId: data.targetNodeId,
-        outputPort: data.properties?.outputPort || data.text?.value || 'output',
+        outputPort: data.properties?.outputPort || data.text?.value || 'start',
         inputPort: data.properties?.inputPort || 'onInput'
      }
      await nextTick()
@@ -1615,7 +1698,7 @@ const initLogicFlow = () => {
      // 缓存选项列表，避免模板中重复调用函数
      cachedEdgeOutputOptions.value = outputs
      cachedEdgeInputOptions.value = inputs
-     const nextOutput = outputs.find((out) => out.name === selectedEdge.value.outputPort)?.name || outputs[0]?.name || ''
+     const nextOutput = outputs.find((out) => out.name === selectedEdge.value.outputPort)?.name || outputs[0]?.name || 'start'
      const nextInput = inputs.find((inp) => inp.name === selectedEdge.value.inputPort)?.name || inputs[0]?.name || ''
      edgeOutputPort.value = nextOutput
      edgeInputPort.value = nextInput
@@ -1628,7 +1711,8 @@ const initLogicFlow = () => {
     const edgeModel = lf.getEdgeModelById(data.id)
     if (!edgeModel) return
     const sourceNode = lf.getNodeModelById(data.sourceNodeId)
-    const outputPort = data.sourceAnchorId || 'output'
+    // 默认输出端口为 start（对应 Start 生命周期），判断组件除外
+    const outputPort = data.sourceAnchorId || (sourceNode?.type === 'condition_judgment' ? 'output' : 'start')
     const inputPort = data.targetAnchorId || 'onInput'
     let label = outputPort
     if (sourceNode?.type === 'condition_judgment') {
@@ -1636,7 +1720,7 @@ const initLogicFlow = () => {
       label = outputs.find((item) => item.name === outputPort)?.label || outputPort
     } else {
       const outputs = getLifecycleOutputs()
-      label = outputs.find((item) => item.name === outputPort)?.label || outputPort
+      label = outputs.find((item) => item.name === outputPort)?.label || 'Start'
     }
     edgeModel.updateText(label)
     edgeModel.setProperties({ outputPort, inputPort })
@@ -2291,21 +2375,15 @@ onUnmounted(() => {
 
 .hook-item {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 12px;
 }
 
-.hook-drag-handle {
-  cursor: grab;
-  color: var(--text-color-secondary);
+.hook-actions {
   display: flex;
-  align-items: center;
-  transition: color 0.2s;
-}
-
-.hook-drag-handle:hover {
-  color: var(--primary-color);
+  gap: 8px;
+  justify-content: flex-end;
 }
 
 /* Scenario Manager Dialog (Existing) */
