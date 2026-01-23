@@ -292,12 +292,12 @@
                   <el-form-item label="目标节点"><el-input :value="selectedEdge.targetNodeId" disabled /></el-form-item>
                   <el-form-item label="输出端口">
                     <el-select v-model="edgeOutputPort" @change="updateEdgeConfig" :key="`edge-output-${selectedEdge.id}`" :disabled="isSyncingEdgePorts">
-                      <el-option v-for="out in getSourceOutputs(selectedEdge.sourceNodeId)" :key="out.name" :label="out.label" :value="out.name" />
+                      <el-option v-for="out in cachedEdgeOutputOptions" :key="out.name" :label="out.label" :value="out.name" />
                     </el-select>
                   </el-form-item>
                   <el-form-item label="输入端口">
                     <el-select v-model="edgeInputPort" @change="updateEdgeConfig" :key="`edge-input-${selectedEdge.id}`" :disabled="isSyncingEdgePorts">
-                      <el-option v-for="inp in getTargetInputs(selectedEdge.targetNodeId)" :key="inp.name" :label="inp.label" :value="inp.name" />
+                      <el-option v-for="inp in cachedEdgeInputOptions" :key="inp.name" :label="inp.label" :value="inp.name" />
                     </el-select>
                   </el-form-item>
                 </el-form>
@@ -1055,11 +1055,17 @@ const getConditionOutputPorts = (nodeProps: Record<string, any> | undefined) => 
   return outputs
 }
 
+// 缓存的边输出/输入端口选项 - 避免模板中重复调用函数导致递归更新
+const cachedEdgeOutputOptions = ref<Array<{name: string, label: string}>>([])
+const cachedEdgeInputOptions = ref<Array<{name: string, label: string}>>([])
+
 const closePropertyPanel = () => {
    selectedNode.value = null
    selectedEdge.value = null
    edgeOutputPort.value = ''
    edgeInputPort.value = ''
+   cachedEdgeOutputOptions.value = []
+   cachedEdgeInputOptions.value = []
    if (lfInstance.value) {
       lfInstance.value.graphModel.clearSelectElements()
    }
@@ -1594,6 +1600,8 @@ const initLogicFlow = () => {
    
   lf.on("edge:click", async ({ data }) => {
      selectedNode.value = null
+     // 先设置同步标志，防止后续赋值触发 @change
+     isSyncingEdgePorts.value = true
      selectedEdge.value = {
         id: data.id,
         sourceNodeId: data.sourceNodeId,
@@ -1604,15 +1612,19 @@ const initLogicFlow = () => {
      await nextTick()
      const outputs = getSourceOutputs(data.sourceNodeId)
      const inputs = getTargetInputs(data.targetNodeId)
+     // 缓存选项列表，避免模板中重复调用函数
+     cachedEdgeOutputOptions.value = outputs
+     cachedEdgeInputOptions.value = inputs
      const nextOutput = outputs.find((out) => out.name === selectedEdge.value.outputPort)?.name || outputs[0]?.name || ''
      const nextInput = inputs.find((inp) => inp.name === selectedEdge.value.inputPort)?.name || inputs[0]?.name || ''
-     isSyncingEdgePorts.value = true
      edgeOutputPort.value = nextOutput
      edgeInputPort.value = nextInput
+     // 等待 Vue 完成响应式更新后再解除同步标志
+     await nextTick()
      isSyncingEdgePorts.value = false
   })
 
-  lf.on("edge:add", ({ data }) => {
+  lf.on("edge:add", async ({ data }) => {
     const edgeModel = lf.getEdgeModelById(data.id)
     if (!edgeModel) return
     const sourceNode = lf.getNodeModelById(data.sourceNodeId)
@@ -1632,6 +1644,7 @@ const initLogicFlow = () => {
       isSyncingEdgePorts.value = true
       edgeOutputPort.value = outputPort
       edgeInputPort.value = inputPort
+      await nextTick()
       isSyncingEdgePorts.value = false
     }
   })
