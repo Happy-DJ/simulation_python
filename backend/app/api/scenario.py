@@ -603,8 +603,7 @@ def get_builtin_components():
                     {"value": "first", "label": "命中首条"},
                     {"value": "all", "label": "全部命中"}
                 ]},
-                {"name": "conditions", "label": "判断条件", "type": "conditions", "default": []},
-                {"name": "defaultOutput", "label": "默认输出", "type": "string", "default": "onNoMatch"}
+                {"name": "conditions", "label": "判断条件", "type": "conditions", "default": []}
             ],
             "inputs": [{"name": "check", "label": "触发判断"}],
             "outputs": [],

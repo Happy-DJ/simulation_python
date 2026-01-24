@@ -109,22 +109,41 @@ const categoryColors: Record<string, string> = {
   default: 'rgba(24, 144, 255, 0.15)'
 }
 
-// Type labels for display
+// Type labels for display - 所有组件类型的中文标签
 const typeLabels: Record<string, string> = {
+  // 数据源
   flight_data_source: '数据源',
   csv_data_source: 'CSV数据',
   static_data: '静态数据',
   api_data: 'API数据',
   data_process: '数据处理',
+  // 生成器
   flight_generator: '航班生成',
+  aircraft_generator: '航空器生成',
+  entity_generator: '实体生成',
+  // 资源
+  resource_coordinate: '资源坐标',
   runway_manager: '跑道管理',
   stand_manager: '机位管理',
   gate_manager: '登机口',
+  // 移动/寻路
   path_follower: '路径跟随',
+  pathfinder: '寻路',
+  path_planning: '路径规划',
+  // 逻辑
+  condition_judgment: '条件判断',
+  loop_execution: '循环执行',
+  // 生命周期
+  entity_destroyer: '实体销毁',
+  destroyer: '销毁',
+  entity_update: '实体更新',
+  state_update: '状态更新',
+  // 其他
+  collision_detection: '碰撞检测',
   custom_logic: '自定义逻辑',
   statistics_collector: '统计收集',
   result_writer: '结果输出',
-  condition_judgment: '条件判断',
+  initialization: '初始化',
 }
 
 const iconComponent = computed(() => iconMap[props.type] || iconMap.default)
