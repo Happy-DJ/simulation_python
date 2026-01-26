@@ -13,7 +13,7 @@ import shutil
 import time
 import asyncio
 
-from ..database.sqlite import get_db, ScenarioModel, ImageSourceModel
+from ..database.sqlite import get_db, ScenarioModel, ImageSourceModel, ComponentModel, ComponentCategoryModel
 from ..models.schemas import (
     ScenarioCreate,
     ScenarioUpdate,
@@ -119,7 +119,7 @@ async def create_scenario(
 
     try:
         create_workspace_for_scenario(scenario)
-        components = await get_available_components()
+        components = await _fetch_available_components(db)
         _sync_workspace_config(scenario, {}, components)
     except Exception as exc:
         raise HTTPException(
@@ -197,7 +197,7 @@ async def update_scenario(
         )
         image_source = result.scalar_one_or_none()
 
-    components = await get_available_components()
+    components = await _fetch_available_components(db)
     _sync_workspace_config(scenario, _load_image_source_config(image_source), components)
 
     return scenario.to_dict()
@@ -251,7 +251,7 @@ async def package_scenario(
         )
         image_source = result.scalar_one_or_none()
 
-    components = await get_available_components()
+    components = await _fetch_available_components(db)
     _sync_workspace_config(scenario, _load_image_source_config(image_source), components)
 
     _update_package_status(scenario_id, "running", progress=0)
@@ -334,24 +334,60 @@ async def download_package(scenario_id: str, file: str, db: AsyncSession = Depen
 
 
 @router.get("/components/available", response_model=List[dict])
-async def get_available_components():
+async def get_available_components(
+    scope: Optional[str] = None,
+    db: AsyncSession = Depends(get_db)
+):
     """Get list of available components for scenario building"""
-    components = []
-    component_dir = settings.COMPONENT_CONFIG_DIR
-
-    if component_dir.exists():
-        for config_file in component_dir.glob("*.json"):
-            try:
-                with open(config_file, "r", encoding="utf-8") as f:
-                    component_def = json.load(f)
-                    components.append(component_def)
-            except Exception:
-                continue
-
+    components = await _fetch_available_components(db, scope)
     if not components:
         components = get_builtin_components()
-
     return components
+
+
+async def _fetch_available_components(db: AsyncSession, scope: Optional[str] = None) -> List[dict]:
+    query = select(ComponentModel).where(
+        ComponentModel.type == "scenario",
+        ComponentModel.status == "enabled"
+    )
+    if scope:
+        if scope in ["init", "sim"]:
+            query = query.where(
+                ComponentModel.scope.in_([scope, "common"])
+            )
+        else:
+            query = query.where(ComponentModel.scope == scope)
+
+    result = await db.execute(query)
+    items = result.scalars().all()
+    if not items:
+        return []
+
+    category_result = await db.execute(select(ComponentCategoryModel))
+    categories = {cat.id: cat.code for cat in category_result.scalars().all()}
+
+    payload = []
+    for item in items:
+        definition = json.loads(item.definition) if item.definition else {}
+        payload.append({
+            "id": item.code,
+            "name": item.name,
+            "description": item.description or "",
+            "category": categories.get(item.category_id) or "custom",
+            "icon": item.icon or "collection",
+            "iconColor": item.icon_color,
+            "backgroundColor": item.background_color,
+            "titleColor": item.title_color,
+            "titlePosition": item.title_position,
+            "properties": definition.get("properties", []),
+            "inputs": definition.get("inputs", []),
+            "outputs": definition.get("outputs", []),
+            "methods": definition.get("methods", []),
+            "scope": item.scope,
+            "status": item.status
+        })
+
+    return payload
 
 
 def create_workspace_for_scenario(scenario: ScenarioModel) -> Path:
@@ -389,8 +425,9 @@ def create_workspace_for_scenario(scenario: ScenarioModel) -> Path:
         json.dumps({}, ensure_ascii=False, indent=2),
         encoding="utf-8"
     )
+    components = get_builtin_components()
     (workspace_dir / "config" / "components.json").write_text(
-        json.dumps(get_builtin_components(), ensure_ascii=False, indent=2),
+        json.dumps(components, ensure_ascii=False, indent=2),
         encoding="utf-8"
     )
 
@@ -493,7 +530,7 @@ def get_builtin_components():
                 ], "default": "json"},
                 {"name": "jsonFile", "label": "JSON文件", "type": "file", "accept": "json"},
                 {"name": "csvFile", "label": "CSV文件", "type": "file", "accept": "csv"},
-                {"name": "outputKey", "label": "输出键", "type": "string", "required": True, "default": "staticData"}
+                {"name": "globalOutput", "label": "输出键", "type": "string", "required": False, "default": "staticData"}
             ],
             "inputs": [],
             "outputs": [{"name": "onDataLoaded", "label": "数据加载完成"}],
@@ -515,7 +552,7 @@ def get_builtin_components():
                 {"name": "headers", "label": "请求头", "type": "json"},
                 {"name": "params", "label": "请求参数", "type": "json"},
                 {"name": "body", "label": "请求体", "type": "json"},
-                {"name": "outputKey", "label": "输出键", "type": "string", "required": True, "default": "apiData"}
+                {"name": "globalOutput", "label": "输出键", "type": "string", "required": False, "default": "apiData"}
             ],
             "inputs": [],
             "outputs": [
@@ -531,9 +568,9 @@ def get_builtin_components():
             "category": "data",
             "icon": "setting",
             "properties": [
-                {"name": "inputKey", "label": "输入键", "type": "string", "required": True},
+                {"name": "globalInputs", "label": "输入键", "type": "string", "required": False},
                 {"name": "expression", "label": "表达式", "type": "string", "required": True, "description": "支持 ${baseData.xxx} / ${input.xxx}"},
-                {"name": "outputKey", "label": "输出键", "type": "string", "required": True, "default": "processedData"}
+                {"name": "globalOutput", "label": "输出键", "type": "string", "required": False, "default": "processedData"}
             ],
             "inputs": [],
             "outputs": [{"name": "onProcessed", "label": "处理完成"}],
@@ -546,7 +583,8 @@ def get_builtin_components():
             "category": "generator",
             "icon": "plane",
             "properties": [
-                {"name": "positionParam", "label": "位置参数", "type": "string", "required": True, "default": "${flightData.跑道编号}", "description": "位置方法参数，必须使用${模板}语法，如${flightData.跑道编号}"}
+                {"name": "dataSource", "label": "源数据", "type": "component_ref", "default": {"method": "getData", "params": []}},
+                {"name": "dataProcess", "label": "数据处理", "type": "string", "default": ""}
             ],
             "inputs": [],
             "outputs": [{"name": "onAircraftCreated", "label": "航空器创建事件"}],

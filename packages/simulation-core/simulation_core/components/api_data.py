@@ -25,7 +25,7 @@ class ApiDataComponent(BaseComponent):
         self.headers = self.get_property("headers", {}) or {}
         self.params = self.get_property("params", {}) or {}
         self.body = self.get_property("body")
-        self.output_key = self.get_property("outputKey", "")
+        self.output_key = self.get_property("globalOutput", "") or self.get_property("outputKey", "")
         if not self.url or not self.output_key:
             logger.warning(f"ApiDataComponent {self.id} missing url/outputKey")
             return

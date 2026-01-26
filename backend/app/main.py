@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 
 from .config import settings
 from .database.sqlite import init_db, close_db
-from .api import image_source, scenario, simulation, upload
+from .api import image_source, scenario, simulation, upload, component, sse
 
 
 @asynccontextmanager
@@ -16,6 +16,8 @@ async def lifespan(app: FastAPI):
     """Application lifespan events"""
     # Startup
     await init_db()
+    # Migrate built-in components
+    await component.migrate_builtin_components()
     yield
     # Shutdown
     await close_db()
@@ -56,12 +58,16 @@ app.include_router(image_source.router, prefix="/api/image-sources", tags=["图�
 app.include_router(scenario.router, prefix="/api/scenarios", tags=["场景管理"])
 app.include_router(simulation.router, prefix="/api/simulations", tags=["仿真管理"])
 app.include_router(upload.router, prefix="/api/upload", tags=["文件上传"])
+app.include_router(component.router, prefix="/api/components", tags=["组件管理"])
+app.include_router(sse.router, prefix="/api/sse", tags=["实时事件"])
 
 app.openapi_tags = [
     {"name": "图源管理", "description": "图源配置、背景图上传与资源点位管理"},
     {"name": "场景管理", "description": "场景创建、编排、打包与下载"},
     {"name": "仿真管理", "description": "仿真执行、状态、帧与统计数据"},
     {"name": "文件上传", "description": "图片/Excel/图标等文件上传"},
+    {"name": "组件管理", "description": "组件分类与组件定义管理"},
+    {"name": "实时事件", "description": "SSE 实时事件推送"},
     {"name": "健康检查", "description": "服务健康检查"}
 ]
 

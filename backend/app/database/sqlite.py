@@ -132,3 +132,101 @@ class SimulationModel(Base):
             "completedAt": self.completed_at.isoformat() if self.completed_at else None,
             "createdAt": self.created_at.isoformat() if self.created_at else None
         }
+
+
+class ComponentCategoryModel(Base):
+    """Component category database model for hierarchical classification"""
+    __tablename__ = "component_categories"
+    
+    id = Column(String(36), primary_key=True)
+    name = Column(String(100), nullable=False)
+    code = Column(String(50), nullable=False)
+    icon = Column(String(50), nullable=True, default="Folder")
+    icon_color = Column(String(20), nullable=True, default="#409EFF")
+    parent_id = Column(String(36), nullable=True)  # null for root categories
+    sort_order = Column(Integer, default=0)
+    type = Column(String(20), nullable=False)  # 'image_source' or 'scenario'
+    component_count = Column(Integer, default=0)  # count of components in this category
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "code": self.code,
+            "icon": self.icon,
+            "iconColor": self.icon_color,
+            "parentId": self.parent_id,
+            "sortOrder": self.sort_order,
+            "type": self.type,
+            "componentCount": self.component_count,
+            "createdAt": self.created_at.isoformat() if self.created_at else None,
+            "updatedAt": self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
+class ComponentModel(Base):
+    """Component database model"""
+    __tablename__ = "components"
+    
+    id = Column(String(36), primary_key=True)
+    name = Column(String(100), nullable=False)
+    code = Column(String(50), nullable=False, unique=True)
+    description = Column(Text, nullable=True)
+    icon = Column(String(50), nullable=True, default="Box")
+    icon_color = Column(String(20), nullable=True, default="#409EFF")
+    background_color = Column(String(20), nullable=True, default="#1E293B")
+    title_color = Column(String(20), nullable=True, default="#FFFFFF")
+    title_position = Column(String(20), nullable=True, default="bottom")  # top, center, bottom
+    category_id = Column(String(36), nullable=True)
+    type = Column(String(20), nullable=False)  # 'image_source' or 'scenario'
+    scope = Column(String(20), nullable=True)  # 'init', 'sim', 'common' (only for scenario type)
+    status = Column(String(20), default="enabled")  # 'enabled' or 'disabled'
+    version = Column(Integer, default=1)
+    definition = Column(Text, nullable=False, default="{}")  # JSON string for component definition
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "code": self.code,
+            "description": self.description,
+            "icon": self.icon,
+            "iconColor": self.icon_color,
+            "backgroundColor": self.background_color,
+            "titleColor": self.title_color,
+            "titlePosition": self.title_position,
+            "categoryId": self.category_id,
+            "type": self.type,
+            "scope": self.scope,
+            "status": self.status,
+            "version": self.version,
+            "definition": json.loads(self.definition) if self.definition else {},
+            "createdAt": self.created_at.isoformat() if self.created_at else None,
+            "updatedAt": self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
+class ComponentVersionModel(Base):
+    """Component version history database model"""
+    __tablename__ = "component_versions"
+    
+    id = Column(String(36), primary_key=True)
+    component_id = Column(String(36), nullable=False)
+    version = Column(Integer, nullable=False)
+    change_summary = Column(Text, nullable=True)
+    definition = Column(Text, nullable=False, default="{}")  # JSON snapshot of component definition
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "componentId": self.component_id,
+            "version": self.version,
+            "changeSummary": self.change_summary,
+            "definition": json.loads(self.definition) if self.definition else {},
+            "createdAt": self.created_at.isoformat() if self.created_at else None
+        }

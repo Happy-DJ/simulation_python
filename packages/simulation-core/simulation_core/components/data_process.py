@@ -13,16 +13,19 @@ class DataProcessComponent(BaseComponent):
         self.output_key = None
 
     def on_init(self):
-        self.input_key = self.get_property("inputKey")
+        self.input_key = self.get_property("globalInputs") or self.get_property("inputKey")
         self.expression = self.get_property("expression")
-        self.output_key = self.get_property("outputKey")
+        self.output_key = self.get_property("globalOutput") or self.get_property("outputKey")
         if not self.input_key or not self.output_key or not self.expression:
             logger.warning(f"DataProcessComponent {self.id} missing inputKey/expression/outputKey")
             return
 
         input_data = None
         if self.context:
-            input_data = self.context.get_shared(self.input_key)
+            if isinstance(self.input_key, list):
+                input_data = [self.context.get_shared(key) for key in self.input_key if key]
+            else:
+                input_data = self.context.get_shared(self.input_key)
 
         context_data = {
             "input": input_data,

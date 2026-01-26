@@ -26,6 +26,10 @@
               <el-icon><VideoPlay /></el-icon>
               <span>推演运行</span>
             </el-menu-item>
+            <el-menu-item index="/component-management">
+              <el-icon><Grid /></el-icon>
+              <span>组件管理</span>
+            </el-menu-item>
           </el-menu>
           <div class="header-actions">
             <el-switch
@@ -50,7 +54,7 @@
 import { computed, ref, onMounted } from "vue"
 import { useRoute } from "vue-router"
 import zhCn from "element-plus/dist/locale/zh-cn.mjs"
-import { Monitor, Picture, Connection, VideoPlay, Moon, Sunny } from "@element-plus/icons-vue"
+import { Monitor, Picture, Connection, VideoPlay, Moon, Sunny, Grid } from "@element-plus/icons-vue"
 
 const route = useRoute()
 const activeMenu = computed(() => route.path)

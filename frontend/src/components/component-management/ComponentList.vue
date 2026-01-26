@@ -1,0 +1,456 @@
+<template>
+  <div class="component-list">
+    <div class="list-toolbar">
+      <el-input
+        v-model="searchQuery"
+        placeholder="搜索组件名称/代码..."
+        prefix-icon="Search"
+        class="search-input"
+        clearable
+      />
+      <el-select v-model="statusFilter" placeholder="状态过滤" clearable style="width: 120px">
+        <el-option label="启用" value="enabled" />
+        <el-option label="禁用" value="disabled" />
+      </el-select>
+      <div class="spacer"></div>
+      
+      <el-radio-group v-model="viewMode" size="small" class="view-toggle">
+        <el-radio-button label="card">
+          <el-icon><Grid /></el-icon>
+        </el-radio-button>
+        <el-radio-button label="list">
+          <el-icon><Menu /></el-icon>
+        </el-radio-button>
+      </el-radio-group>
+      
+      <el-button type="primary" :icon="Plus" @click="$emit('create')" class="ml-4">
+        新建组件
+      </el-button>
+    </div>
+
+    <!-- Card View -->
+    <div v-if="viewMode === 'card'" class="card-view-container">
+      <div v-if="filteredList.length === 0" class="empty-state">
+        暂无数据
+      </div>
+      <div class="component-grid">
+        <div v-for="comp in filteredList" :key="comp.id" class="component-card">
+          <!-- Icon centered and enlarged -->
+          <div class="card-icon-section">
+            <div class="icon-wrapper-large" :style="{ backgroundColor: comp.backgroundColor || '#1E293B' }">
+              <el-icon :style="{ color: comp.iconColor || '#fff' }" size="48">
+                <component :is="getIcon(comp.icon)" />
+              </el-icon>
+            </div>
+          </div>
+          
+          <!-- Info section below icon -->
+          <div class="card-info-section">
+            <div class="info-row main-row">
+              <div class="comp-title">{{ comp.name }}</div>
+              <el-switch
+                v-model="comp.status"
+                active-value="enabled"
+                inactive-value="disabled"
+                size="small"
+                @change="(val: any) => handleStatusChange(comp, val)"
+                :loading="loadingIds.includes(comp.id)"
+              />
+            </div>
+            <div class="info-row secondary-row">
+              <div class="comp-code">{{ comp.code }}</div>
+              <div class="comp-meta">
+                <el-tag size="small" type="warning" effect="dark" class="version-tag">V{{ comp.version }}</el-tag>
+                <el-tag size="small" type="success" effect="plain" class="category-tag">{{ store.getCategoryName(comp.categoryId) }}</el-tag>
+                <el-tag size="small" v-if="comp.scope" type="info" effect="plain" class="scope-tag">{{ getScopeLabel(comp.scope) }}</el-tag>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Actions footer -->
+          <div class="card-footer">
+            <el-button link size="small" type="primary" @click="$emit('edit', comp)">编辑</el-button>
+            <el-button link size="small" type="warning" @click="$emit('history', comp)">历史</el-button>
+            <el-button link size="small" type="danger" @click="handleDelete(comp)">删除</el-button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- List View -->
+    <el-table 
+      v-else 
+      :data="filteredList" 
+      style="width: 100%" 
+      class="cyber-table" 
+      row-key="id"
+      stripe
+    >
+      <el-table-column prop="icon" label="图标" width="80" align="center">
+        <template #default="{ row }">
+          <div class="icon-wrapper-sm" :style="{ backgroundColor: row.backgroundColor || 'transparent' }">
+             <el-icon :style="{ color: row.iconColor || '#fff' }" size="18">
+               <component :is="getIcon(row.icon)" />
+             </el-icon>
+          </div>
+        </template>
+      </el-table-column>
+      
+      <el-table-column prop="name" label="名称" min-width="150" sortable>
+        <template #default="{ row }">
+          <span class="name-text">{{ row.name }}</span>
+        </template>
+      </el-table-column>
+
+      <el-table-column prop="categoryId" label="分类" width="140" sortable>
+        <template #default="{ row }">
+          <el-tag type="success" effect="plain" size="small">{{ store.getCategoryName(row.categoryId) }}</el-tag>
+        </template>
+      </el-table-column>
+
+      <el-table-column prop="scope" label="作用域" width="120" sortable>
+        <template #default="{ row }">
+          <el-tag v-if="row.scope" type="info" effect="plain" size="small">{{ getScopeLabel(row.scope) }}</el-tag>
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      
+      <el-table-column prop="code" label="代码" width="180" sortable font-family="monospace" />
+      
+      <el-table-column prop="version" label="版本" width="100" align="center">
+        <template #default="{ row }">
+          <el-tag type="warning" effect="dark" class="version-tag">V{{ row.version }}</el-tag>
+        </template>
+      </el-table-column>
+      
+      <el-table-column prop="status" label="状态" width="100" align="center">
+        <template #default="{ row }">
+          <el-switch
+            v-model="row.status"
+            active-value="enabled"
+            inactive-value="disabled"
+            inline-prompt
+            active-text="启"
+            inactive-text="禁"
+            @change="(val: any) => handleStatusChange(row, val)"
+            :loading="loadingIds.includes(row.id)"
+          />
+        </template>
+      </el-table-column>
+      
+      <el-table-column label="操作" width="200" align="right" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="$emit('edit', row)">编辑</el-button>
+          <el-button link type="warning" @click="$emit('history', row)">历史</el-button>
+          <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, computed } from 'vue'
+import { useComponentStore } from '@/stores/component'
+import { Search, Plus, Grid, Menu } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import * as LucideIcons from 'lucide-vue-next'
+import type { ComponentItem } from '@/types'
+import { getScopeLabel } from '@/utils/componentLabels'
+
+const props = defineProps<{
+  // We rely on store for data, but maybe pass type?
+}>()
+
+const emit = defineEmits(['create', 'edit', 'history'])
+const store = useComponentStore()
+
+const searchQuery = ref('')
+const statusFilter = ref('')
+const viewMode = ref('card') // Default to card view
+const loadingIds = ref<string[]>([])
+
+const getIcon = (name: string) => {
+  return (LucideIcons as any)[name] || LucideIcons.Box
+}
+
+const filteredList = computed(() => {
+  let list = store.filteredComponents
+  
+  if (statusFilter.value) {
+    list = list.filter(c => c.status === statusFilter.value)
+  }
+  
+  if (searchQuery.value) {
+    const q = searchQuery.value.toLowerCase()
+    list = list.filter(c => 
+      c.name.toLowerCase().includes(q) || 
+      c.code.toLowerCase().includes(q)
+    )
+  }
+  
+  return list
+})
+
+const handleStatusChange = async (row: ComponentItem, newVal: string) => {
+  loadingIds.value.push(row.id)
+  try {
+    await store.toggleComponentStatus(row.id, newVal as "enabled" | "disabled")
+    ElMessage.success(`组件已${newVal === 'enabled' ? '启用' : '禁用'}`)
+  } catch (e) {
+    row.status = newVal === 'enabled' ? 'disabled' : 'enabled' // Revert
+    ElMessage.error('状态更新失败')
+  } finally {
+    loadingIds.value = loadingIds.value.filter(id => id !== row.id)
+  }
+}
+
+const handleDelete = async (row: ComponentItem) => {
+  try {
+    await ElMessageBox.confirm(`确认删除组件 "${row.name}"? 此操作不可恢复。`, '危险操作', {
+      type: 'warning',
+      confirmButtonText: '确认删除',
+      confirmButtonClass: 'el-button--danger',
+      cancelButtonText: '取消'
+    })
+    await store.deleteComponent(row.id)
+    ElMessage.success('删除成功')
+  } catch (e) {
+    // Cancelled
+  }
+}
+</script>
+
+<style scoped lang="scss">
+.component-list {
+  padding: 16px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--el-bg-color);
+
+  .list-toolbar {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 16px;
+    align-items: center;
+    
+    .search-input {
+      width: 240px;
+    }
+    
+    .spacer {
+      flex: 1;
+    }
+
+    .ml-4 {
+      margin-left: 16px;
+    }
+  }
+
+  // Card View Styles
+  .card-view-container {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+  }
+
+  .component-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 20px;
+  }
+
+  .component-card {
+    background: var(--el-bg-color-overlay);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 12px;
+    padding: 20px;
+    transition: all 0.3s ease;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15), 0 2px 4px rgba(0, 0, 0, 0.1);
+
+    &:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25), 0 4px 8px rgba(0, 0, 0, 0.15), 0 0 20px rgba(0, 255, 255, 0.1);
+      border-color: var(--primary-color);
+    }
+
+    .card-icon-section {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 16px 0 20px;
+      
+      .icon-wrapper-large {
+        width: 80px;
+        height: 80px;
+        border-radius: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        transition: all 0.3s ease;
+      }
+    }
+    
+    &:hover .icon-wrapper-large {
+      transform: scale(1.05);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25), 0 0 30px rgba(0, 255, 255, 0.15);
+    }
+
+    .card-info-section {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 12px;
+      
+      .info-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      
+      .main-row {
+        .comp-title {
+          font-size: 16px;
+          font-weight: 600;
+          color: var(--text-color);
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          flex: 1;
+          margin-right: 12px;
+        }
+      }
+      
+      .secondary-row {
+        .comp-code {
+          font-size: 12px;
+          color: var(--text-color-secondary);
+          font-family: monospace;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        
+        .comp-meta {
+          display: flex;
+          gap: 6px;
+          align-items: center;
+          flex-shrink: 0;
+        }
+      }
+    }
+
+    .card-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      border-top: 1px solid var(--el-border-color-lighter);
+      padding-top: 12px;
+      margin-top: auto;
+    }
+  }
+
+  .category-tag,
+  .scope-tag {
+    font-size: 11px;
+    padding: 0 6px;
+    height: 20px;
+    line-height: 20px;
+    border-radius: 3px;
+  }
+
+  .category-tag {
+    border-color: rgba(82, 196, 26, 0.45);
+  }
+
+  .empty-state {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 200px;
+    color: var(--text-color-secondary);
+  }
+
+  // Table Styles
+  .cyber-table {
+    flex: 1;
+    background: transparent;
+    
+    // Override Element Plus table variables for dark theme compatibility
+    --el-table-header-bg-color: rgba(30, 41, 59, 0.8);
+    --el-table-tr-bg-color: transparent;
+    --el-table-border-color: var(--el-border-color-lighter);
+    --el-table-row-hover-bg-color: rgba(0, 255, 255, 0.08);
+    
+    // Header styling
+    :deep(.el-table__header-wrapper) {
+      th {
+        background: rgba(30, 41, 59, 0.8) !important;
+        color: var(--text-color) !important;
+        font-weight: 600;
+        border-bottom: 1px solid var(--el-border-color-lighter) !important;
+      }
+    }
+    
+    // Row styling - fix zebra stripe for dark theme
+    :deep(.el-table__body-wrapper) {
+      .el-table__row {
+        background: transparent;
+        
+        td {
+          background: transparent !important;
+          color: var(--text-color) !important;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        
+        // Zebra stripe - use subtle dark variation instead of white
+        &.el-table__row--striped td {
+          background: rgba(30, 41, 59, 0.4) !important;
+        }
+        
+        // Hover - use cyan glow instead of white
+        &:hover td {
+          background: rgba(0, 255, 255, 0.08) !important;
+        }
+        
+        // Striped row hover
+        &.el-table__row--striped:hover td {
+          background: rgba(0, 255, 255, 0.12) !important;
+        }
+      }
+    }
+    
+    // Force text color throughout
+    color: var(--text-color);
+    :deep(th), :deep(td) {
+      color: var(--text-color) !important;
+    }
+    
+    .icon-wrapper-sm {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+    }
+    
+    .name-text {
+      font-weight: 600;
+      color: var(--text-color);
+    }
+    
+    .version-tag {
+      font-weight: bold;
+    }
+  }
+}
+</style>

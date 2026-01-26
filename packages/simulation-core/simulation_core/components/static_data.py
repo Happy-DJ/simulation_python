@@ -18,7 +18,7 @@ class StaticDataComponent(BaseComponent):
     def on_init(self):
         self.file_path = self.get_property("filePath")
         self.data_type = self.get_property("dataType")
-        self.output_key = self.get_property("outputKey")
+        self.output_key = self.get_property("globalOutput") or self.get_property("outputKey")
         if self.file_path:
             self._load_data()
             

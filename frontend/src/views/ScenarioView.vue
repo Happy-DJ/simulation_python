@@ -7,11 +7,20 @@
           <el-icon><ArrowLeft /></el-icon>
         </el-button>
 
-        <!-- Scenario Manager Entry -->
-        <el-button class="scenario-selector-btn" @click="scenarioManagerVisible = true" text>
-          <span class="scenario-name">{{ currentScenario?.name || '选择场景' }}</span>
-          <el-icon class="el-icon--right"><ArrowRight /></el-icon>
-        </el-button>
+        <!-- Scenario Selector -->
+        <div class="scenario-selector">
+          <el-select v-model="currentScenarioId" filterable placeholder="选择场景..." class="scenario-dropdown" @change="onSelectScenario($event)">
+            <el-option v-for="s in sortedScenarios" :key="s.id" :label="s.name" :value="s.id">
+              <div class="scenario-option">
+                <span class="scenario-option-name">{{ s.name }}</span>
+                <span class="scenario-option-time">{{ formatTime(s.updatedAt) }}</span>
+              </div>
+            </el-option>
+          </el-select>
+          <el-button type="primary" class="add-scenario-btn" @click="openCreate">
+            <el-icon><Plus /></el-icon>
+          </el-button>
+        </div>
       </div>
 
       <div class="nav-center">
@@ -167,103 +176,148 @@
                   </el-form-item>
 
                   <el-divider>组件参数</el-divider>
+                  
+                  <!-- Special handling for aircraft_generator -->
+                   <template v-if="selectedNode.type === 'aircraft_generator'">
+                      <el-form-item label="源数据">
+                          <el-select v-model="selectedNode.properties.dataSource.ref" placeholder="选择数据源">
+                              <el-option v-for="node in availableDataNodes" :key="node.id" :label="node.name" :value="node.id" />
+                          </el-select>
+                      </el-form-item>
+                      <el-form-item label="数据处理">
+                          <div style="display: flex; gap: 8px; width: 100%;">
+                              <el-input v-model="selectedNode.properties.dataProcess" type="textarea" :rows="3" placeholder="数据处理逻辑..." />
+                              <el-button @click="openCodeEditor('dataProcess', 0, 'prop')" style="padding: 8px;">
+                                 <el-icon><FullScreen /></el-icon>
+                              </el-button>
+                          </div>
+                      </el-form-item>
+                   </template>
+
                   <template v-for="prop in getComponentProps(selectedNode.type).filter((p) => p.type !== 'component_ref')" :key="prop.name">
-                    <el-form-item :label="prop.label">
-                      <template #label>
-                        <span>{{ prop.label }}</span>
-                        <el-tooltip v-if="isDynamicParamField(prop)" content="支持 ${flightData.xxx}" placement="top">
-                          <el-icon class="ml-1 text-primary cursor-help"><InfoFilled /></el-icon>
-                        </el-tooltip>
-                      </template>
-                      <template v-if="prop.type === 'string'">
-                        <el-input v-model="selectedNode.properties[prop.name]" :placeholder="prop.default || ''" />
-                      </template>
-                      <el-input-number v-else-if="prop.type === 'number'" v-model="selectedNode.properties[prop.name]" :controls="false" />
-                      <el-select v-else-if="prop.type === 'select'" v-model="selectedNode.properties[prop.name]">
-                        <el-option v-for="opt in prop.options || []" :key="opt.value" :label="opt.label" :value="opt.value" />
-                      </el-select>
-                      <!-- Conditions Editor for condition_judgment -->
-                      <template v-else-if="prop.type === 'conditions'">
-                        <div class="conditions-editor">
-                          <div
-                            v-for="(cond, idx) in selectedNode.properties[prop.name] || []"
-                            :key="idx"
-                            class="condition-item"
-                            draggable="true"
-                            @dragstart="onConditionDragStart($event, idx)"
-                            @dragover.prevent
-                            @drop="onConditionDrop($event, idx)"
-                          >
-                            <div class="condition-header">
-                              <div class="condition-drag-handle">
-                                <el-icon><Rank /></el-icon>
+                    <!-- Skip if handled manually -->
+                    <template v-if="!(selectedNode.type === 'aircraft_generator' && (prop.name === 'dataSource' || prop.name === 'dataProcess'))">
+                      
+                      <!-- Global Inputs -->
+                     <template v-if="prop.name === 'globalInputs'">
+                        <el-form-item :label="prop.label || '全局输入'">
+                           <div v-for="(input, idx) in selectedNode.properties[prop.name] || []" :key="idx" style="display:flex; gap:4px; margin-bottom:4px;">
+                              <el-input v-model="selectedNode.properties[prop.name][idx]" placeholder="输入Key" />
+                              <el-button type="danger" link @click="selectedNode.properties[prop.name].splice(idx, 1)"><el-icon><Delete /></el-icon></el-button>
+                           </div>
+                           <el-button size="small" style="width:100%" @click="(selectedNode.properties[prop.name] = selectedNode.properties[prop.name] || []).push('')">
+                              <el-icon><Plus /></el-icon> 添加输入
+                           </el-button>
+                        </el-form-item>
+                     </template>
+                      
+                      <!-- Global Output -->
+                     <template v-else-if="prop.name === 'globalOutput'">
+                         <el-form-item :label="prop.label || '全局输出'">
+                             <el-input v-model="selectedNode.properties[prop.name]" placeholder="输出Key" />
+                         </el-form-item>
+                     </template>
+                      
+                      <!-- Standard Rendering -->
+                      <template v-else>
+                        <el-form-item :label="prop.label">
+                          <template #label>
+                            <span>{{ prop.label }}</span>
+                            <el-tooltip v-if="isDynamicParamField(prop)" content="支持 ${flightData.xxx}" placement="top">
+                              <el-icon class="ml-1 text-primary cursor-help"><InfoFilled /></el-icon>
+                            </el-tooltip>
+                          </template>
+                          <template v-if="prop.type === 'string'">
+                            <el-input v-model="selectedNode.properties[prop.name]" :placeholder="prop.default || ''" />
+                          </template>
+                          <el-input-number v-else-if="prop.type === 'number'" v-model="selectedNode.properties[prop.name]" :controls="false" />
+                          <el-select v-else-if="prop.type === 'select'" v-model="selectedNode.properties[prop.name]">
+                            <el-option v-for="opt in prop.options || []" :key="opt.value" :label="opt.label" :value="opt.value" />
+                          </el-select>
+                          <!-- Conditions Editor for condition_judgment -->
+                          <template v-else-if="prop.type === 'conditions'">
+                            <div class="conditions-editor">
+                              <div
+                                v-for="(cond, idx) in selectedNode.properties[prop.name] || []"
+                                :key="idx"
+                                class="condition-item"
+                                draggable="true"
+                                @dragstart="onConditionDragStart($event, idx)"
+                                @dragover.prevent
+                                @drop="onConditionDrop($event, idx)"
+                              >
+                                <div class="condition-header">
+                                  <div class="condition-drag-handle">
+                                    <el-icon><Rank /></el-icon>
+                                  </div>
+                                  <span class="condition-index">条件 {{ idx + 1 }}</span>
+                                  <el-button type="danger" text size="small" @click="removeCondition(idx)">
+                                    <el-icon><Delete /></el-icon>
+                                  </el-button>
+                                </div>
+                                <div class="condition-fields">
+                                  <el-form-item label="字段" size="small">
+                                    <template #label>
+                                      <span>字段</span>
+                                      <el-tooltip content="使用 ${flightData.xxx} 引用航班数据字段" placement="top">
+                                        <el-icon class="ml-1 text-primary cursor-help"><InfoFilled /></el-icon>
+                                      </el-tooltip>
+                                    </template>
+                                    <el-input v-model="cond.field" placeholder="${flightData.status}" />
+                                  </el-form-item>
+                                  <el-form-item label="运算符" size="small">
+                                    <el-select v-model="cond.operator">
+                                      <el-option value="==" label="等于 (==)" />
+                                      <el-option value="!=" label="不等于 (!=)" />
+                                      <el-option value=">" label="大于 (>)" />
+                                      <el-option value=">=" label="大于等于 (>=)" />
+                                      <el-option value="<" label="小于 (<)" />
+                                      <el-option value="<=" label="小于等于 (<=)" />
+                                      <el-option value="contains" label="包含" />
+                                      <el-option value="startsWith" label="开头是" />
+                                      <el-option value="endsWith" label="结尾是" />
+                                      <el-option value="regex" label="正则匹配" />
+                                    </el-select>
+                                  </el-form-item>
+                                  <el-form-item label="值" size="small">
+                                    <el-input v-model="cond.value" placeholder="比较值" />
+                                  </el-form-item>
+                                  <el-form-item label="输出标签" size="small">
+                                    <el-input v-model="cond.label" placeholder="如: 到达" />
+                                  </el-form-item>
+                                  <el-form-item label="输出端口名" size="small">
+                                    <template #label>
+                                      <span>输出端口名</span>
+                                      <el-tooltip content="必须以 'on' 开头，如 onArrival" placement="top">
+                                        <el-icon class="ml-1 text-primary cursor-help"><InfoFilled /></el-icon>
+                                      </el-tooltip>
+                                    </template>
+                                    <el-input v-model="cond.output" :placeholder="`onCondition_${idx + 1}`">
+                                      <template #prefix><span class="output-prefix">on</span></template>
+                                    </el-input>
+                                    <div class="field-hint">端口名将自动补全 'on' 前缀</div>
+                                  </el-form-item>
+                                </div>
                               </div>
-                              <span class="condition-index">条件 {{ idx + 1 }}</span>
-                              <el-button type="danger" text size="small" @click="removeCondition(idx)">
-                                <el-icon><Delete /></el-icon>
+                              <el-button size="small" class="add-condition-btn" @click="addCondition">
+                                <el-icon><Plus /></el-icon> 添加条件
                               </el-button>
                             </div>
-                            <div class="condition-fields">
-                              <el-form-item label="字段" size="small">
-                                <template #label>
-                                  <span>字段</span>
-                                  <el-tooltip content="使用 ${flightData.xxx} 引用航班数据字段" placement="top">
-                                    <el-icon class="ml-1 text-primary cursor-help"><InfoFilled /></el-icon>
-                                  </el-tooltip>
-                                </template>
-                                <el-input v-model="cond.field" placeholder="${flightData.status}" />
-                              </el-form-item>
-                              <el-form-item label="运算符" size="small">
-                                <el-select v-model="cond.operator">
-                                  <el-option value="==" label="等于 (==)" />
-                                  <el-option value="!=" label="不等于 (!=)" />
-                                  <el-option value=">" label="大于 (>)" />
-                                  <el-option value=">=" label="大于等于 (>=)" />
-                                  <el-option value="<" label="小于 (<)" />
-                                  <el-option value="<=" label="小于等于 (<=)" />
-                                  <el-option value="contains" label="包含" />
-                                  <el-option value="startsWith" label="开头是" />
-                                  <el-option value="endsWith" label="结尾是" />
-                                  <el-option value="regex" label="正则匹配" />
-                                </el-select>
-                              </el-form-item>
-                              <el-form-item label="值" size="small">
-                                <el-input v-model="cond.value" placeholder="比较值" />
-                              </el-form-item>
-                              <el-form-item label="输出标签" size="small">
-                                <el-input v-model="cond.label" placeholder="如: 到达" />
-                              </el-form-item>
-                              <el-form-item label="输出端口名" size="small">
-                                <template #label>
-                                  <span>输出端口名</span>
-                                  <el-tooltip content="必须以 'on' 开头，如 onArrival" placement="top">
-                                    <el-icon class="ml-1 text-primary cursor-help"><InfoFilled /></el-icon>
-                                  </el-tooltip>
-                                </template>
-                                <el-input v-model="cond.output" :placeholder="`onCondition_${idx + 1}`">
-                                  <template #prefix><span class="output-prefix">on</span></template>
-                                </el-input>
-                                <div class="field-hint">端口名将自动补全 'on' 前缀</div>
-                              </el-form-item>
-                            </div>
-                          </div>
-                          <el-button size="small" class="add-condition-btn" @click="addCondition">
-                            <el-icon><Plus /></el-icon> 添加条件
-                          </el-button>
-                        </div>
+                          </template>
+                          <el-select v-else-if="prop.type === 'image_source_ref'" v-model="selectedNode.properties[prop.name]">
+                            <el-option v-for="img in imageStore.imageSources" :key="img.id" :label="img.name" :value="img.id" />
+                          </el-select>
+                          <el-upload v-else-if="prop.type === 'file'" :action="getUploadUrl(prop)" :show-file-list="false" :on-success="(res: any) => onFileUploaded(prop.name, res)">
+                            <el-button size="small">{{ selectedNode.properties[prop.name] || '上传文件' }}</el-button>
+                          </el-upload>
+                          <!-- JSON Editor for headers/params/body -->
+                          <template v-else-if="prop.type === 'json'">
+                            <el-input v-model="selectedNode.properties[prop.name]" type="textarea" :rows="3" :placeholder="prop.default || '{}'" />
+                            <div class="field-hint">JSON 格式，如: {"key": "value"}</div>
+                          </template>
+                        </el-form-item>
                       </template>
-                      <el-select v-else-if="prop.type === 'image_source_ref'" v-model="selectedNode.properties[prop.name]">
-                        <el-option v-for="img in imageStore.imageSources" :key="img.id" :label="img.name" :value="img.id" />
-                      </el-select>
-                      <el-upload v-else-if="prop.type === 'file'" :action="getUploadUrl(prop)" :show-file-list="false" :on-success="(res: any) => onFileUploaded(prop.name, res)">
-                        <el-button size="small">{{ selectedNode.properties[prop.name] || '上传文件' }}</el-button>
-                      </el-upload>
-                      <!-- JSON Editor for headers/params/body -->
-                      <template v-else-if="prop.type === 'json'">
-                        <el-input v-model="selectedNode.properties[prop.name]" type="textarea" :rows="3" :placeholder="prop.default || '{}'" />
-                        <div class="field-hint">JSON 格式，如: {"key": "value"}</div>
-                      </template>
-                    </el-form-item>
+                    </template>
                   </template>
                 </el-form>
               </div>
@@ -288,12 +342,7 @@
             <el-tab-pane name="advanced" label="高级设置" v-if="selectedNode">
               <div class="property-content">
                 <el-form label-position="top" size="small">
-                  <el-divider>编辑器设置</el-divider>
-                  <el-form-item label="默认语法">
-                    <el-select v-model="editorLanguage" size="small" @change="onLanguageChange" style="width: 180px">
-                      <el-option v-for="opt in languageOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
-                    </el-select>
-                  </el-form-item>
+
 
                   <el-divider>生命周期 Hooks</el-divider>
                   <div class="hooks-section">
@@ -458,7 +507,8 @@ import {
   DataLine,
   TrendCharts,
   Setting,
-  FullScreen
+  FullScreen,
+  PictureFilled
 } from '@element-plus/icons-vue'
 import { Split } from 'lucide-vue-next'
 import { Codemirror } from 'vue-codemirror'
@@ -474,12 +524,24 @@ import { useScenarioStore } from '@/stores/scenario'
 import { useImageSourceStore } from '@/stores/imageSource'
 import CustomNode from '@/components/CustomNode.vue'
 
+const scenarioStore = useScenarioStore()
+const imageStore = useImageSourceStore()
+
 // New state for UI
 const componentSearch = ref('')
+const currentScenarioId = ref('')
+const currentScenario = ref<any>(null)
+const currentScenarioImageSource = ref<string | undefined>(undefined)
+const scenarioManagerVisible = ref(false)
+const createDialog = ref(false)
+const form = reactive({ name: '', description: '' })
+const scenarioSearch = ref('')
+const components = computed(() => scenarioStore.components)
+
 const propertyTab = ref('basic')
 const cursorPosition = reactive({ x: 0, y: 0 })
 const resourcePanelVisible = ref(true)
-const activeCollapseNames = ref(['flow', 'entity', 'algorithm', 'data'])
+const activeCollapseNames = ref([] as string[])
 
 // Flow mode toggle: 'init' for initFlow, 'sim' for simFlow
 const flowMode = ref<'init' | 'sim'>('sim')
@@ -492,24 +554,35 @@ const cachedFlowData = reactive<{
   simFlow: null
 })
 
-// Component categories configuration
-const componentCategories = [
-  { key: 'flow', label: '流程组件', color: 'rgba(24, 144, 255, 0.2)' },
-  { key: 'entity', label: '实体组件', color: 'rgba(82, 196, 26, 0.2)' },
-  { key: 'algorithm', label: '算法组件', color: 'rgba(250, 140, 22, 0.2)' },
-  { key: 'data', label: '数据组件', color: 'rgba(114, 46, 209, 0.2)' }
-]
+const categoryColorMap: Record<string, string> = {
+  data: 'rgba(114, 46, 209, 0.2)',
+  entity: 'rgba(82, 196, 26, 0.2)',
+  algorithm: 'rgba(250, 140, 22, 0.2)',
+  flow: 'rgba(24, 144, 255, 0.2)'
+}
 
-const expandedComponentCategories = reactive<Record<string, boolean>>({
-  flow: true,
-  entity: true,
-  algorithm: true,
-  data: true
+const categoryLabelMap: Record<string, string> = {
+  data: '数据组件',
+  entity: '实体组件',
+  algorithm: '算法组件',
+  flow: '流程组件'
+}
+
+// Component categories from server
+const componentCategories = computed(() => {
+  const categorySet = new Set(components.value.map((item) => item.category))
+  const categories = Array.from(categorySet).map((key) => ({
+    key,
+    label: categoryLabelMap[key] || key,
+    color: categoryColorMap[key] || 'rgba(24, 144, 255, 0.2)'
+  }))
+  return categories.sort((a, b) => a.label.localeCompare(b.label))
 })
 
-const toggleComponentCategory = (key: string) => {
-  expandedComponentCategories[key] = !expandedComponentCategories[key]
-}
+watch(componentCategories, (categories) => {
+  const keys = categories.map((category) => category.key)
+  activeCollapseNames.value = keys
+}, { immediate: true })
 
 // 生成唯一编码：组件类型_随机4位字符
 const generateUniqueCode = (type: string): string => {
@@ -535,16 +608,13 @@ const getComponentName = (type: string): string => {
 }
 
 const getCategoryComponents = (categoryKey: string) => {
-  // Map components to categories based on their type
-  const categoryMap: Record<string, string[]> = {
-    flow: ['condition_judgment', 'loop_execution'],
-    entity: ['entity_generator', 'flight_generator', 'entity_destroyer', 'destroyer', 'entity_update', 'aircraft_generator'],
-    algorithm: ['path_planning', 'pathfinder', 'path_follower', 'collision_detection', 'state_update', 'runway_manager', 'stand_manager', 'gate_manager'],
-    data: ['static_data', 'api_data', 'data_process', 'api_call', 'initialization', 'flight_data_source', 'csv_data_source', 'resource_coordinate']
-  }
-  const ids = categoryMap[categoryKey] || []
-  // Also include any components that match the category key loosely if not explicitly mapped? No, strictly map for now.
-  return components.value.filter((c) => ids.includes(c.id))
+  const list = components.value.filter((c) => c.category === categoryKey)
+  if (!componentSearch.value) return list
+  const query = componentSearch.value.toLowerCase()
+  return list.filter((c) =>
+    c.name.toLowerCase().includes(query) ||
+    c.id.toLowerCase().includes(query)
+  )
 }
 
 const buildConditionAnchorOffsets = (props: Record<string, any> | undefined, width: number, height: number) => {
@@ -730,11 +800,24 @@ class GlowEdgeView extends PolylineEdge {
 }
 
 // --- Stores & Refs ---
-const scenarioStore = useScenarioStore()
-const imageStore = useImageSourceStore()
 const lfContainer = ref<HTMLDivElement | null>(null)
 const lfInstance = ref<LogicFlow | null>(null)
 const dragGhost = ref<HTMLDivElement | null>(null)
+const sortedScenarios = computed(() => {
+  return [...scenarioStore.scenarios].sort((a, b) => {
+    const timeA = a.updatedAt ? new Date(a.updatedAt).getTime() : 0
+    const timeB = b.updatedAt ? new Date(b.updatedAt).getTime() : 0
+    return timeB - timeA
+  })
+})
+const formatTime = (time?: string) => {
+  if (!time) return ''
+  const date = new Date(time)
+  return date.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+watch(() => currentScenario.value, (val) => {
+  if (val) currentScenarioId.value = val.id
+})
 
 // State
 const selectedNode = ref<any>(null)
@@ -760,16 +843,8 @@ const conditionEdgeLabel = computed(() => {
   const output = outputs.find((o: any) => o.name === edgeOutputPort.value)
   return output?.label || edgeOutputPort.value
 })
-const currentScenario = ref<any>(null)
-const currentScenarioImageSource = ref<string | undefined>(undefined)
-const scenarioManagerVisible = ref(false)
-const createDialog = ref(false)
-const form = reactive({ name: '', description: '' })
 const canvasScale = ref(1)
 const scaleOptions = [0.5, 0.75, 1, 1.25, 1.5]
-const components = computed(() => scenarioStore.components)
-const scenarioSearch = ref('')
-const registeredNodeTypes = new Set<string>()
 
 // Drag State
 const ghostIcon = shallowRef(Collection)
@@ -782,42 +857,65 @@ const filteredScenarios = computed(() => {
 })
 
 // Icons Mapping - synced with CustomNode.vue iconMap
+const iconMap: Record<string, any> = {
+  // Data sources
+  flight_data_source: Document,
+  csv_data_source: DataLine,
+  static_data: Document,
+  api_call: Connection,
+  api_data: Connection,
+  data_process: Setting,
+  initialization: Setting,
+  // Entity components
+  flight_generator: Ship,
+  aircraft_generator: Ship,
+  entity_generator: Ship,
+  entity_destroyer: Delete,
+  entity_update: Setting,
+  destroyer: Delete,
+  // Algorithm components
+  runway_manager: Location,
+  stand_manager: Location,
+  gate_manager: Location,
+  path_follower: Connection,
+  pathfinder: Connection,
+  path_planning: Connection,
+  collision_detection: Monitor,
+  state_update: Setting,
+  resource_coordinate: Location,
+  // Flow components
+  condition_judgment: Split,
+  loop_execution: Refresh,
+  // Output components
+  custom_logic: Setting,
+  statistics_collector: TrendCharts,
+  result_writer: Document,
+  Box: Collection,
+  Folder: Collection,
+  Database: DataLine,
+  Cpu: Setting,
+  Layers: Collection,
+  Grid: DataLine,
+  Image: PictureFilled,
+  FileText: Document,
+  Settings: Setting,
+  Cloud: Connection,
+  MapPin: Location,
+  Route: Connection,
+  GitBranch: Split,
+  RefreshCw: Refresh,
+  Trash2: Delete,
+  Plane: Ship,
+  Activity: TrendCharts,
+  Zap: Monitor
+}
+
 const getIconForType = (type: string) => {
-  const map: Record<string, any> = {
-    // Data sources
-    flight_data_source: Document,
-    csv_data_source: DataLine,
-    static_data: Document,
-    api_call: Connection,
-    api_data: Connection,
-    data_process: Setting,
-    initialization: Setting,
-    // Entity components
-    flight_generator: Ship,
-    aircraft_generator: Ship,
-    entity_generator: Ship,
-    entity_destroyer: Delete,
-    entity_update: Setting,
-    destroyer: Delete,
-    // Algorithm components
-    runway_manager: Location,
-    stand_manager: Location,
-    gate_manager: Location,
-    path_follower: Connection,
-    pathfinder: Connection,
-    path_planning: Connection,
-    collision_detection: Monitor,
-    state_update: Setting,
-    resource_coordinate: Location,
-    // Flow components
-    condition_judgment: Split,
-    loop_execution: Refresh,
-    // Output components
-    custom_logic: Setting,
-    statistics_collector: TrendCharts,
-    result_writer: Document
+  const compIcon = components.value.find((comp) => comp.id === type)?.icon
+  if (compIcon && compIcon in iconMap) {
+    return iconMap[compIcon as keyof typeof iconMap]
   }
-  return map[type] || Collection
+  return iconMap[type] || Collection
 }
 
 const hookList = [
@@ -985,21 +1083,52 @@ const extensions = computed(() => {
   return exts
 })
 
-const openCodeEditor = (hook: string, idx: number) => {
+const editingTarget = ref<'hook' | 'prop'>('hook')
+
+const availableDataNodes = computed(() => {
+  if (!lfInstance.value) return []
+  return lfInstance.value.getGraphData().nodes
+    .filter((n: any) => n.id !== selectedNode.value?.id && (n.type.includes('data') || n.type.includes('source')))
+    .map((n: any) => ({
+      id: n.id,
+      name: n.properties?.name || n.text?.value || n.type
+    }))
+})
+
+const addGlobalInput = () => {
+   if (!selectedNode.value) return
+   if (!selectedNode.value.properties.globalInputs) selectedNode.value.properties.globalInputs = []
+   selectedNode.value.properties.globalInputs.push('')
+}
+
+const removeGlobalInput = (index: number) => {
+   if (!selectedNode.value?.properties?.globalInputs) return
+   selectedNode.value.properties.globalInputs.splice(index, 1)
+}
+
+const openCodeEditor = (key: string, idx: number, target: 'hook' | 'prop' = 'hook') => {
   if (!selectedNode.value) return
-  editingHook.value = { type: hook, index: idx }
-  // hooks 现在是字符串而非数组
-  editingCode.value = selectedNode.value.properties.hooks?.[hook] || ''
+  editingHook.value = { type: key, index: idx }
+  editingTarget.value = target
+  if (target === 'hook') {
+    editingCode.value = selectedNode.value.properties.hooks?.[key] || ''
+  } else {
+    editingCode.value = selectedNode.value.properties[key] || ''
+  }
   codeEditorVisible.value = true
 }
 
 const saveCodeEditor = () => {
   if (editingHook.value && selectedNode.value) {
-    // hooks 现在是字符串而非数组
-    if (!selectedNode.value.properties.hooks) {
-      selectedNode.value.properties.hooks = createDefaultHooks()
+    if (editingTarget.value === 'hook') {
+      if (!selectedNode.value.properties.hooks) {
+        selectedNode.value.properties.hooks = createDefaultHooks()
+      }
+      selectedNode.value.properties.hooks[editingHook.value.type] = editingCode.value
+    } else {
+      selectedNode.value.properties[editingHook.value.type] = editingCode.value
+      updateNodeData()
     }
-    selectedNode.value.properties.hooks[editingHook.value.type] = editingCode.value
   }
   codeEditorVisible.value = false
 }
@@ -1070,6 +1199,8 @@ const switchFlowMode = (mode: 'init' | 'sim') => {
 
   // Switch mode
   flowMode.value = mode
+
+  scenarioStore.fetchComponents(mode)
 
   // Load the target flow data
   const targetData = mode === 'init' ? cachedFlowData.initFlow : cachedFlowData.simFlow
@@ -1269,6 +1400,15 @@ const onDropNode = (payload: any) => {
     properties.conditions = []
     properties.matchMode = 'first'
   }
+  if (payload.type === 'aircraft_generator') {
+    properties.dataSource = {
+      ref: '',
+      method: 'getData',
+      params: [],
+      paramsText: '[]'
+    }
+    properties.dataProcess = ''
+  }
   normalizeComponentRefs(properties, payload.type)
 
   lfInstance.value?.addNode({
@@ -1374,13 +1514,9 @@ const updateNodeData = () => {
 
   // 校验航空器生成组件的位置参数必填和模板语法
   if (selectedNode.value.type === 'aircraft_generator') {
-    const positionParam = selectedNode.value.properties?.positionParam
-    if (!positionParam || !positionParam.trim()) {
-      ElMessage.error('位置参数为必填项')
-      return
-    }
-    if (!positionParam.includes('${')) {
-      ElMessage.error('位置参数必须使用 ${模板} 语法，如 ${flightData.跑道编号}')
+    const dataSource = selectedNode.value.properties?.dataSource?.ref
+    if (!dataSource) {
+      ElMessage.error('源数据为必填项')
       return
     }
   }
@@ -1505,22 +1641,22 @@ const saveScenario = async () => {
       }
 
       // 航空器生成组件位置参数校验
-      if (n.type === 'aircraft_generator') {
-        const positionParam = props.positionParam
-        if (!positionParam || !positionParam.trim()) {
-          errors.push(`${flowLabel}：${props.name || n.type} 位置参数为必填项`)
-        } else if (!positionParam.includes('${')) {
-          errors.push(`${flowLabel}：${props.name || n.type} 位置参数必须使用 \${模板} 语法`)
-        }
-      }
+  if (n.type === 'aircraft_generator') {
+    const dataSource = props.dataSource?.ref
+    if (!dataSource) {
+      errors.push(`${flowLabel}：${props.name || n.type} 源数据为必填项`)
+    }
+  }
 
       if (compDef?.inputs?.length && !incomingCount[n.id]) {
         errors.push(`${flowLabel}：${props.name || n.type} 缺少输入连接`)
       }
-      const outputCount = n.type === 'condition_judgment' ? (props.conditions || []).length : compDef?.outputs?.length || 0
-      if (outputCount && !outgoingCount[n.id]) {
-        errors.push(`${flowLabel}：${props.name || n.type} 缺少输出连接`)
-      }
+  if (n.type === 'condition_judgment') {
+    const outputCount = (props.conditions || []).length
+    if (outputCount && !outgoingCount[n.id]) {
+      errors.push(`${flowLabel}：${props.name || n.type} 缺少输出连接`)
+    }
+  }
 
       return {
         id: n.id,
@@ -1638,7 +1774,7 @@ const getAvailableNodes = (excludeId: string) => {
 
 const isDynamicParamField = (prop: any) => {
   return (
-    ['positionParam', 'targetParam', 'matchField'].includes(prop.name) ||
+    ['positionParam', 'targetParam', 'matchField', 'dataProcess'].includes(prop.name) ||
     prop.description?.includes('${flightData.') ||
     prop.description?.includes('${baseData.') ||
     prop.description?.includes('${input.')
@@ -1665,6 +1801,27 @@ const onFileUploaded = (propName: string, res: any) => {
 // Reuse existing helpers
 const normalizeComponentRefs = (props: Record<string, any>, componentId: string) => {
   props.hooks = normalizeHooks(props.hooks)
+  if (props.inputKey && !props.globalInputs) {
+    props.globalInputs = [props.inputKey]
+    delete props.inputKey
+  }
+  if (props.outputKey && !props.globalOutput) {
+    props.globalOutput = props.outputKey
+    delete props.outputKey
+  }
+  if (componentId === 'aircraft_generator') {
+    if (!props.dataSource) {
+      props.dataSource = {
+        ref: '',
+        method: 'getData',
+        params: [],
+        paramsText: '[]'
+      }
+    }
+    if (props.dataProcess === undefined) {
+      props.dataProcess = ''
+    }
+  }
   // Initialize conditions for condition_judgment
   if (componentId === 'condition_judgment') {
     if (!props.conditions) props.conditions = []
@@ -1681,6 +1838,15 @@ const normalizeComponentRefs = (props: Record<string, any>, componentId: string)
     }
     if (prop.type !== 'component_ref') return
     const existing = props[prop.name]
+    if (typeof existing === 'string' && existing.trim()) {
+      props[prop.name] = {
+        ref: existing,
+        method: prop.default?.method || '',
+        params: prop.default?.params || [],
+        paramsText: JSON.stringify(prop.default?.params || [])
+      }
+      return
+    }
     if (existing && typeof existing === 'object' && 'ref' in existing) {
       if (!('paramsText' in existing)) {
         existing.paramsText = JSON.stringify(existing.params || [])
@@ -1704,6 +1870,7 @@ const normalizeComponentRefs = (props: Record<string, any>, componentId: string)
 
 // --- LogicFlow Init ---
 
+const registeredNodeTypes = new Set<string>()
 const registerComponentNodes = () => {
   if (!lfInstance.value) return
   components.value.forEach((comp: any) => {
@@ -1809,7 +1976,7 @@ const initLogicFlow = () => {
     if (!edgeModel) return
     const sourceNode = lf.getNodeModelById(data.sourceNodeId)
     // 默认输出端口为 start（对应 Start 生命周期），判断组件除外
-    const outputPort = data.sourceAnchorId || (sourceNode?.type === 'condition_judgment' ? 'output' : 'start')
+    const outputPort = data.sourceAnchorId || edgeModel.sourceAnchorId || (sourceNode?.type === 'condition_judgment' ? 'output' : 'start')
     const inputPort = data.targetAnchorId || 'onInput'
     
     // 判断组件：检查该条件输出是否已有连线，如有则删除新边
@@ -1818,7 +1985,7 @@ const initLogicFlow = () => {
       const existingEdge = (graphData.edges || []).find((e: any) => 
         e.id !== data.id && 
         e.sourceNodeId === data.sourceNodeId && 
-        e.properties?.outputPort === outputPort
+        (e.properties?.outputPort || e.sourceAnchorId) === outputPort
       )
       if (existingEdge) {
         ElMessage.warning('该条件输出已有连线，每个条件只能连接一条边')
@@ -1908,7 +2075,11 @@ const loadScenarioToLf = (scenario: any) => {
 
 // --- Lifecycle ---
 const initData = async () => {
-  await Promise.all([scenarioStore.fetchScenarios(), scenarioStore.fetchComponents(), imageStore.fetchImageSources()])
+  await Promise.all([
+    scenarioStore.fetchScenarios(),
+    scenarioStore.fetchComponents(flowMode.value),
+    imageStore.fetchImageSources()
+  ])
   registerComponentNodes()
   if (scenarioStore.scenarios.length > 0) {
     onSelectScenario(scenarioStore.scenarios[0].id)
@@ -2006,22 +2177,40 @@ onUnmounted(() => {
   gap: 12px;
 }
 
-.scenario-selector-btn {
+.scenario-selector {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.scenario-dropdown {
+  width: 220px;
+}
+
+.add-scenario-btn {
+  padding: 8px;
+  height: 32px;
+}
+
+.scenario-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+}
+
+.scenario-option-name {
   font-weight: 500;
   color: var(--text-color);
-  padding: 4px 8px;
-  height: 32px;
-  border-radius: 6px;
-  transition: all 0.2s;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.scenario-selector-btn:hover {
-  background: var(--hover-bg);
-  color: var(--primary-color);
-}
-
-.scenario-name {
-  font-size: 14px;
+.scenario-option-time {
+  font-size: 11px;
+  color: var(--text-color-secondary);
 }
 
 /* Step Progress */
@@ -2392,7 +2581,7 @@ onUnmounted(() => {
 
 /* Property Drawer Styles */
 :deep(.property-drawer) {
-  background: var(--panel-bg-color) !important;
+  background: #0F172A !important; /* 100% 不透明背景 */
   border-left: 1px solid var(--border-color) !important;
 }
 

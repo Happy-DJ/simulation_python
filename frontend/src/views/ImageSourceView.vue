@@ -527,20 +527,20 @@ const bgConfig = computed(() => {
       image: undefined,
       width: stageCfg.width,
       height: stageCfg.height,
-      opacity: 0.8
+      opacity: 0.8,
+      listening: false // 禁止点击，让点击事件穿透到 stage
     }
   }
   const img = bgImage.value
-  const scale = Math.min(stageCfg.width / img.width, stageCfg.height / img.height)
-  const width = img.width * scale
-  const height = img.height * scale
+  // 背景图原始尺寸，左上角在 0,0 点
   return {
     image: img as any,
-    width,
-    height,
-    x: (stageCfg.width - width) / 2,
-    y: (stageCfg.height - height) / 2,
-    opacity: 0.8
+    width: img.width,
+    height: img.height,
+    x: 0,
+    y: 0,
+    opacity: 0.8,
+    listening: false // 禁止点击，让点击事件穿透到 stage
   }
 })
 
@@ -624,7 +624,8 @@ const textCfg = (r: ResourceItem) => {
     fill: titleColor,
     opacity: r.id === 'preview' ? 0.6 : 1,
     width: width,
-    align: 'center'
+    align: 'center',
+    listening: false // 禁止点击，避免遮挡元素拖拽
   }
 }
 
@@ -1052,7 +1053,9 @@ const onStagePointerDown = (evt: any) => {
     updateCursorState()
     return
   }
-  const isBlank = evt.target === stage
+  // 判断是否点击空白区域：点击 stage 或 layer 都算空白
+  const targetName = evt.target?.className || evt.target?.getClassName?.() || ''
+  const isBlank = evt.target === stage || targetName === 'Layer'
   if (isBlank && drawMode.value === 'select') {
     selectedRes.value = null
     selectedPathId.value = null
@@ -1362,7 +1365,8 @@ const iconTextCfg = (res: ResourceItem) => {
     fill: titleColor,
     align: 'center',
     width: 60,
-    opacity: res.id === 'preview' ? 0.6 : 1
+    opacity: res.id === 'preview' ? 0.6 : 1,
+    listening: false // 禁止点击，避免遮挡元素拖拽
   }
 }
 
@@ -1431,6 +1435,43 @@ const resetZoom = () => {
   stageCfg.scaleY = 1
   stageCfg.x = 0
   stageCfg.y = 0
+  updateCursorState()
+}
+
+// Ctrl+滚轮缩放画布
+const onWheel = (e: WheelEvent) => {
+  // 只处理 Ctrl+滚轮
+  if (!e.ctrlKey) return
+  
+  // 阻止浏览器默认缩放行为
+  e.preventDefault()
+  e.stopPropagation()
+  
+  const stage = stageRef.value?.getStage()
+  if (!stage) return
+  
+  // 获取鼠标在 stage 中的位置
+  const pointer = stage.getPointerPosition()
+  if (!pointer) return
+  
+  // 计算缩放因子
+  const scaleBy = 1.1
+  const oldScale = stageCfg.scaleX
+  const newScale = e.deltaY < 0 
+    ? clamp(oldScale * scaleBy, 0.1, 5) 
+    : clamp(oldScale / scaleBy, 0.1, 5)
+  
+  // 以鼠标位置为中心缩放
+  const mousePointTo = {
+    x: (pointer.x - stageCfg.x) / oldScale,
+    y: (pointer.y - stageCfg.y) / oldScale
+  }
+  
+  stageCfg.scaleX = newScale
+  stageCfg.scaleY = newScale
+  stageCfg.x = pointer.x - mousePointTo.x * newScale
+  stageCfg.y = pointer.y - mousePointTo.y * newScale
+  
   updateCursorState()
 }
 
@@ -1607,12 +1648,15 @@ onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('keyup', onKeyup)
   window.addEventListener('resize', updateStageSize)
+  // 在画布容器上监听滚轮事件，使用 passive: false 以允许 preventDefault
+  konvaWrap.value?.addEventListener('wheel', onWheel, { passive: false })
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('keyup', onKeyup)
   window.removeEventListener('resize', updateStageSize)
+  konvaWrap.value?.removeEventListener('wheel', onWheel)
 })
 </script>
 
@@ -2243,7 +2287,7 @@ onUnmounted(() => {
 
 /* Property Drawer */
 .property-drawer :deep(.el-drawer) {
-  background: var(--panel-bg-color);
+  background: #0F172A; /* 100% 不透明背景 */
 }
 
 .property-drawer :deep(.el-drawer__header) {
@@ -2378,22 +2422,6 @@ onUnmounted(() => {
 /* Utility */
 .ml-1 {
   margin-left: 4px;
-}
-
-/* Dark theme fix: ElSelect dropdown hover styles */
-:global(.el-select-dropdown__item) {
-  color: var(--text-color);
-}
-
-:global(.el-select-dropdown__item:hover),
-:global(.el-select-dropdown__item.hover),
-:global(.el-select-dropdown__item.is-hovering) {
-  background-color: var(--hover-bg, rgba(24, 144, 255, 0.1));
-}
-
-:global(.el-select-dropdown__item.selected) {
-  color: var(--primary-color);
-  background-color: var(--active-bg, rgba(24, 144, 255, 0.18));
 }
 
 /* Drawer wrapper to prevent overlay blocking */

@@ -52,8 +52,9 @@ export const useScenarioStore = defineStore("scenario", {
       await api.delete(`/api/scenarios/${id}`)
       this.scenarios = this.scenarios.filter((i) => i.id !== id)
     },
-    async fetchComponents() {
-      const res = await api.get("/api/scenarios/components/available")
+    async fetchComponents(scope?: "init" | "sim") {
+      const params = scope ? `?scope=${scope}` : ""
+      const res = await api.get(`/api/scenarios/components/available${params}`)
       this.components = res || []
     },
   },

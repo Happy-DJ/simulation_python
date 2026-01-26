@@ -11,19 +11,25 @@ const router = createRouter({
       path: "/image-source",
       name: "ImageSource",
       component: () => import("@/views/ImageSourceView.vue"),
-      meta: { title: "Í¼Ô´¹ÜÀí" }
+      meta: { title: "Í¼Ô´ï¿½ï¿½ï¿½ï¿½" }
     },
     {
       path: "/scenario",
       name: "Scenario",
       component: () => import("@/views/ScenarioView.vue"),
-      meta: { title: "³¡¾°¹ÜÀí" }
+      meta: { title: "ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½" }
     },
     {
       path: "/simulation",
       name: "Simulation",
       component: () => import("@/views/SimulationView.vue"),
-      meta: { title: "·ÂÕæ²¥·Å" }
+      meta: { title: "æ¨æ¼”è¿è¡Œ" }
+    },
+    {
+      path: "/component-management",
+      name: "ComponentManagement",
+      component: () => import("@/views/ComponentManagementView.vue"),
+      meta: { title: "ç»„ä»¶ç®¡ç†" }
     }
   ]
 })

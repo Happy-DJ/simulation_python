@@ -111,3 +111,90 @@ export interface SimulationItem {
   completedAt?: string
   createdAt?: string
 }
+
+
+// ============ Component Management Types ============
+
+export interface ComponentCategory {
+  id: string
+  name: string
+  code: string
+  icon: string
+  iconColor: string
+  parentId: string | null
+  sortOrder: number
+  type: 'image_source' | 'scenario'
+  componentCount?: number
+  createdAt?: string
+  updatedAt?: string
+  children?: ComponentCategory[]
+}
+
+export interface ComponentPropertyOption {
+  value: string
+  label: string
+}
+
+export interface ComponentPropertyDef {
+  name: string
+  label: string
+  type: string // string, number, boolean, select, file, json, component_ref, image_source_ref, conditions
+  required?: boolean
+  default?: any
+  options?: ComponentPropertyOption[]
+  description?: string
+  accept?: string
+}
+
+export interface ComponentInputDef {
+  name: string
+  label: string
+}
+
+export interface ComponentOutputDef {
+  name: string
+  label: string
+}
+
+export interface ComponentMethodDef {
+  name: string
+  label: string
+  params?: string[]
+  returns?: string
+}
+
+export interface ComponentDefinition {
+  properties: ComponentPropertyDef[]
+  inputs: ComponentInputDef[]
+  outputs: ComponentOutputDef[]
+  methods: ComponentMethodDef[]
+}
+
+export interface ComponentItem {
+  id: string
+  name: string
+  code: string
+  description?: string
+  icon: string
+  iconColor: string
+  backgroundColor: string
+  titleColor: string
+  titlePosition: 'top' | 'center' | 'bottom'
+  categoryId: string | null
+  type: 'image_source' | 'scenario'
+  scope: 'init' | 'sim' | 'common' | null
+  status: 'enabled' | 'disabled'
+  version: number
+  definition: ComponentDefinition
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface ComponentVersion {
+  id: string
+  componentId: string
+  version: number
+  changeSummary?: string
+  definition: ComponentDefinition
+  createdAt?: string
+}

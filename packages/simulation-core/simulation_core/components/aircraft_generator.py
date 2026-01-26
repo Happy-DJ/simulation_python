@@ -17,9 +17,17 @@ class AircraftGeneratorComponent(BaseComponent):
             
     def on_start(self):
         data_source = self.get_property("dataSource")
-        if data_source:
+        if isinstance(data_source, str) and data_source:
+            data_source = {"ref": data_source, "method": "getData", "params": []}
+        if isinstance(data_source, dict) and data_source.get("ref"):
             self.flight_data = self.call_ref(data_source) or []
             logger.info(f"AircraftGenerator loaded {len(self.flight_data)} flights")
+        if not self.flight_data and self.context:
+            fallback_key = self.get_property("globalInputs") or self.get_property("inputKey") or "flightData"
+            if isinstance(fallback_key, list) and fallback_key:
+                fallback_key = fallback_key[0]
+            if isinstance(fallback_key, str):
+                self.flight_data = self.context.get_shared(fallback_key, []) or []
             
     def on_update(self, current_time):
         if not self.time_manager:
@@ -62,21 +70,41 @@ class AircraftGeneratorComponent(BaseComponent):
             flight_data=flight
         )
         
-        position_source = self.get_property("positionSource")
+        position_source = self.get_property("positionSource") or self.get_property("dataSource")
         position_method = self.get_property("positionMethod")
         position_param = self.get_property("positionParam")
-        if position_source:
-            context_data = {"flightData": flight}
-            ref_config = dict(position_source) if isinstance(position_source, dict) else None
-            if ref_config:
-                if position_method:
-                    ref_config["method"] = position_method
-                if position_param:
-                    ref_config["params"] = [position_param]
-                else:
-                    fallback_param = flight.get("跑道编号") if flight_flag == "A" else flight.get("机位")
-                    ref_config["params"] = [fallback_param] if fallback_param else []
-                pos = self.call_ref_with_context(ref_config, context_data)
+        data_process = self.get_property("dataProcess", "")
+        if isinstance(position_source, dict) and position_source.get("ref"):
+            context_data = {
+                "flightData": flight,
+                "baseData": self.context.get_shared_data() if self.context else {},
+                "input": flight
+            }
+            ref_config = dict(position_source)
+            if position_method:
+                ref_config["method"] = position_method
+            if not ref_config.get("method"):
+                ref_config["method"] = "getPosition"
+            if position_param:
+                ref_config["params"] = [position_param]
+            else:
+                fallback_param = flight.get("跑道编号") if flight_flag == "A" else flight.get("机位")
+                ref_config["params"] = [fallback_param] if fallback_param else []
+            pos = self.call_ref_with_context(ref_config, context_data)
+        else:
+            context_data = {
+                "flightData": flight,
+                "baseData": self.context.get_shared_data() if self.context else {},
+                "input": flight
+            }
+            processed = self.resolve_dynamic_param(data_process, context_data) if data_process else None
+            if isinstance(processed, dict):
+                pos = processed
+            elif isinstance(processed, (list, tuple)) and len(processed) >= 2:
+                try:
+                    pos = {"x": float(processed[0]), "y": float(processed[1])}
+                except Exception:
+                    pos = None
             else:
                 pos = None
                 

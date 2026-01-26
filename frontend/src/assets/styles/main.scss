@@ -18,8 +18,12 @@
   --canvas-bg: rgba(245, 247, 250, 0.7);
   --shadow-color: rgba(0, 0, 0, 0.1);
   --outline-soft: 0 0 0 1px rgba(64, 158, 255, 0.15);
-  --hover-bg: rgba(64, 158, 255, 0.08);
+  --cyber-hover-bg: rgba(64, 158, 255, 0.08);
+  --hover-bg: var(--cyber-hover-bg);
   --active-bg: rgba(64, 158, 255, 0.12);
+  --el-fill-color-light: var(--hover-bg);
+  --el-input-hover-border-color: var(--primary-color);
+  --el-input-focus-border-color: var(--primary-color);
   
   /* Element Plus overrides for light theme */
   --el-color-primary: var(--primary-color);
@@ -70,8 +74,10 @@
   --shadow-color: rgba(0, 0, 0, 0.4);
   
   --outline-soft: 0 0 0 1px #334155;
-  --hover-bg: rgba(24, 144, 255, 0.1);
+  --cyber-hover-bg: rgba(0, 255, 255, 0.08);
+  --hover-bg: var(--cyber-hover-bg);
   --active-bg: rgba(24, 144, 255, 0.18);
+  --el-fill-color-light: var(--hover-bg);
   
   /* Selection & Glow */
   --cyber-glow: 0 0 15px rgba(24, 144, 255, 0.25);
@@ -109,9 +115,14 @@
   --el-input-bg-color: rgba(30, 41, 59, 0.5);
   --el-input-border-color: var(--border-color);
   --el-input-text-color: var(--text-color);
+  --el-input-hover-border-color: var(--primary-color);
+  --el-input-focus-border-color: var(--primary-color);
   --el-button-bg-color: rgba(24, 144, 255, 0.1);
   --el-button-border-color: var(--border-color);
   --el-button-text-color: var(--primary-color);
+  --el-select-option-hover-background: var(--hover-bg);
+  --el-select-option-selected-text-color: var(--primary-color);
+  --el-tree-node-hover-bg-color: var(--hover-bg);
   
   /* Slider */
   --el-slider-main-bg-color: var(--primary-color);
@@ -535,4 +546,33 @@ html, body {
   .el-slider__button {
     border-color: var(--primary-color);
   }
+
+  .el-textarea__inner {
+    background-color: var(--el-input-bg-color);
+    color: var(--el-input-text-color);
+    border-color: var(--el-input-border-color);
+  }
+
+  .el-textarea__inner:hover {
+    border-color: var(--el-input-hover-border-color);
+  }
+
+  .el-textarea__inner:focus {
+    border-color: var(--el-input-focus-border-color);
+  }
+}
+
+:global(.el-select-dropdown__item) {
+  color: var(--text-color);
+}
+
+:global(.el-select-dropdown__item:hover),
+:global(.el-select-dropdown__item.hover),
+:global(.el-select-dropdown__item.is-hovering) {
+  background-color: var(--hover-bg);
+}
+
+:global(.el-select-dropdown__item.selected) {
+  color: var(--primary-color);
+  background-color: var(--active-bg);
 }

@@ -180,10 +180,10 @@ class SimulationFrameResponse(BaseModel):
     currentHour: int
 
 
-# ============ Component Schemas ============
+# ============ Legacy Component Schemas (for backward compatibility) ============
 
-class ComponentProperty(BaseModel):
-    """Component property definition"""
+class LegacyComponentProperty(BaseModel):
+    """Legacy component property definition (for backward compatibility)"""
     name: str
     label: str
     type: str  # string, number, boolean, component_ref, select
@@ -193,14 +193,14 @@ class ComponentProperty(BaseModel):
     description: Optional[str] = None
 
 
-class ComponentDefinition(BaseModel):
-    """Component definition"""
+class LegacyComponentDefinition(BaseModel):
+    """Legacy component definition (for backward compatibility)"""
     id: str
     name: str
     description: str
     category: str
     icon: str
-    properties: List[ComponentProperty]
+    properties: List[LegacyComponentProperty]
     inputs: List[Dict[str, str]] = []
     outputs: List[Dict[str, str]] = []
     methods: List[Dict[str, str]] = []
@@ -215,3 +215,170 @@ class SimulationStatistics(BaseModel):
     avgTaxiTime: float = 0
     maxEntities: int = 0
     hourlyStats: List[Dict[str, Any]] = []
+
+
+# ============ Component Category Schemas ============
+
+class ComponentCategoryCreate(BaseModel):
+    """Create component category request"""
+    name: str = Field(..., min_length=1, max_length=100)
+    code: str = Field(..., min_length=1, max_length=50)
+    icon: str = "Folder"
+    iconColor: str = "#409EFF"
+    parentId: Optional[str] = None
+    sortOrder: int = 0
+    type: str = Field(..., pattern="^(image_source|scenario)$")
+
+
+class ComponentCategoryUpdate(BaseModel):
+    """Update component category request"""
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    code: Optional[str] = Field(None, min_length=1, max_length=50)
+    icon: Optional[str] = None
+    iconColor: Optional[str] = None
+    parentId: Optional[str] = None
+    sortOrder: Optional[int] = None
+
+
+class ComponentCategoryReorder(BaseModel):
+    """Reorder categories request"""
+    items: List[Dict[str, Any]]  # [{id, parentId, sortOrder}, ...]
+
+
+class ComponentCategoryResponse(BaseModel):
+    """Component category response"""
+    id: str
+    name: str
+    code: str
+    icon: str
+    iconColor: str
+    parentId: Optional[str]
+    sortOrder: int
+    type: str
+    componentCount: int = 0
+    createdAt: Optional[datetime]
+    updatedAt: Optional[datetime]
+
+
+# ============ Component Schemas ============
+
+class ComponentPropertyOption(BaseModel):
+    """Option for select type property"""
+    value: str
+    label: str
+
+
+class ComponentPropertyDef(BaseModel):
+    """Component property definition"""
+    name: str
+    label: str
+    type: str  # string, number, boolean, select, file, json, component_ref, image_source_ref, conditions
+    required: bool = False
+    default: Any = None
+    options: Optional[List[ComponentPropertyOption]] = None
+    description: Optional[str] = None
+    accept: Optional[str] = None  # for file type
+
+
+class ComponentInputDef(BaseModel):
+    """Component input definition"""
+    name: str
+    label: str
+
+
+class ComponentOutputDef(BaseModel):
+    """Component output definition"""
+    name: str
+    label: str
+
+
+class ComponentMethodDef(BaseModel):
+    """Component method definition"""
+    name: str
+    label: str
+    params: Optional[List[str]] = None
+    returns: Optional[str] = None
+
+
+class ComponentDefinition(BaseModel):
+    """Component definition structure"""
+    properties: List[ComponentPropertyDef] = []
+    inputs: List[ComponentInputDef] = []
+    outputs: List[ComponentOutputDef] = []
+    methods: List[ComponentMethodDef] = []
+
+
+class ComponentCreate(BaseModel):
+    """Create component request"""
+    name: str = Field(..., min_length=1, max_length=100)
+    code: str = Field(..., min_length=1, max_length=50)
+    description: Optional[str] = None
+    icon: str = "Box"
+    iconColor: str = "#409EFF"
+    backgroundColor: str = "#1E293B"
+    titleColor: str = "#FFFFFF"
+    titlePosition: str = "bottom"
+    categoryId: Optional[str] = None
+    type: str = Field(..., pattern="^(image_source|scenario)$")
+    scope: Optional[str] = Field(None, pattern="^(init|sim|common)$")
+    definition: ComponentDefinition = ComponentDefinition()
+
+
+class ComponentUpdate(BaseModel):
+    """Update component request"""
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    code: Optional[str] = Field(None, min_length=1, max_length=50)
+    description: Optional[str] = None
+    icon: Optional[str] = None
+    iconColor: Optional[str] = None
+    backgroundColor: Optional[str] = None
+    titleColor: Optional[str] = None
+    titlePosition: Optional[str] = None
+    categoryId: Optional[str] = None
+    scope: Optional[str] = Field(None, pattern="^(init|sim|common)$")
+    status: Optional[str] = Field(None, pattern="^(enabled|disabled)$")
+    definition: Optional[ComponentDefinition] = None
+    changeSummary: Optional[str] = None  # Required when updating definition
+
+
+class ComponentStatusUpdate(BaseModel):
+    """Update component status request"""
+    status: str = Field(..., pattern="^(enabled|disabled)$")
+
+
+class ComponentResponse(BaseModel):
+    """Component response"""
+    id: str
+    name: str
+    code: str
+    description: Optional[str]
+    icon: str
+    iconColor: str
+    backgroundColor: str
+    titleColor: str
+    titlePosition: str
+    categoryId: Optional[str]
+    type: str
+    scope: Optional[str]
+    status: str
+    version: int
+    definition: ComponentDefinition
+    createdAt: Optional[datetime]
+    updatedAt: Optional[datetime]
+
+
+# ============ Component Version Schemas ============
+
+class ComponentVersionResponse(BaseModel):
+    """Component version response"""
+    id: str
+    componentId: str
+    version: int
+    changeSummary: Optional[str]
+    definition: ComponentDefinition
+    createdAt: Optional[datetime]
+
+
+class ComponentVersionSwitch(BaseModel):
+    """Switch to specific version request"""
+    changeSummary: Optional[str] = "切换到历史版本"
