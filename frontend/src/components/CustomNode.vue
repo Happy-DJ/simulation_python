@@ -43,14 +43,17 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Collection, Document, Ship, Location, Connection, Switch, Delete, DataLine, TrendCharts, Setting, Refresh, Monitor } from "@element-plus/icons-vue"
+import { Collection, Document, Ship, Location, Connection, Delete, DataLine, TrendCharts, Setting, Refresh, Monitor } from "@element-plus/icons-vue"
 import { Split } from "lucide-vue-next"
 
 const props = defineProps<{
-  properties: Record<string, any>
-  type: string
-  isSelected: boolean
+  node: any
+  graph: any
 }>()
+
+const properties = computed(() => props.node?.properties || {})
+const type = computed(() => props.node?.type || '')
+const isSelected = computed(() => !!props.node?.isSelected)
 
 // Static icon map - defined outside computed for better performance
 const iconMap: Record<string, any> = {
@@ -146,20 +149,20 @@ const typeLabels: Record<string, string> = {
   initialization: '初始化',
 }
 
-const iconComponent = computed(() => iconMap[props.type] || iconMap.default)
-const headerColor = computed(() => categoryColors[props.type] || categoryColors.default)
-const typeLabel = computed(() => typeLabels[props.type] || props.type)
-const isConnected = computed(() => props.properties?.connected === true)
+const iconComponent = computed(() => iconMap[type.value] || iconMap.default)
+const headerColor = computed(() => categoryColors[type.value] || categoryColors.default)
+const typeLabel = computed(() => typeLabels[type.value] || type.value)
+const isConnected = computed(() => properties.value?.connected === true)
 
 // Condition judgment specific computed properties
 const conditionCount = computed(() => {
-  if (props.type !== 'condition_judgment') return 0
-  return props.properties?.conditions?.length || 0
+  if (type.value !== 'condition_judgment') return 0
+  return properties.value?.conditions?.length || 0
 })
 
 const outputPorts = computed(() => {
-  if (props.type !== 'condition_judgment') return []
-  const conditions = props.properties?.conditions || []
+  if (type.value !== 'condition_judgment') return []
+  const conditions = properties.value?.conditions || []
   if (!conditions.length) return []
   const ports = conditions.map((cond: any, idx: number) => {
     const rawName = cond?.output || `onCondition_${idx + 1}`

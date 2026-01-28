@@ -105,6 +105,7 @@
 
         <!-- LogicFlow Canvas -->
         <div class="logicflow-container" ref="lfContainer" @dragover.prevent @drop="onDropNodeFromSidebar"></div>
+        <TeleportContainer :flow-id="flowId" />
 
         <!-- Canvas Info Overlay -->
         <div class="canvas-info">
@@ -478,9 +479,8 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, reactive, computed, watch, createApp, shallowRef, nextTick } from 'vue'
+import { onMounted, onUnmounted, ref, reactive, computed, watch, shallowRef, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import {
   Check,
   ZoomIn,
@@ -518,8 +518,9 @@ import { javascript } from '@codemirror/lang-javascript'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, completeAnyWord, completeFromList } from '@codemirror/autocomplete'
 import { keymap } from '@codemirror/view'
-import LogicFlow, { HtmlNode, RectNodeModel, PolylineEdge, PolylineEdgeModel, h } from '@logicflow/core'
-import '@logicflow/core/dist/style/index.css'
+import LogicFlow, { PolylineEdge, PolylineEdgeModel } from '@logicflow/core'
+import { register, getTeleport, VueNodeModel } from '@logicflow/vue-node-registry'
+import '@logicflow/core/es/index.css'
 import { useScenarioStore } from '@/stores/scenario'
 import { useImageSourceStore } from '@/stores/imageSource'
 import CustomNode from '@/components/CustomNode.vue'
@@ -645,137 +646,34 @@ const buildConditionAnchorsFromOffsets = (offsets: { id: string; x: number; y: n
 }
 
 // --- LogicFlow Custom Vue Node ---
-class VueComponentNode extends HtmlNode {
-  private app: any = null
-  private container: HTMLDivElement | null = null
+// 使用 @logicflow/vue-node-registry 注册 Vue 节点
+// TeleportContainer 用于渲染 Vue 节点
+const TeleportContainer = getTeleport()
+const flowId = ref('')
 
-  setHtml(rootEl: HTMLElement) {
-    // Cleanup previous instance to prevent memory leak
-    if (this.app) {
-      this.app.unmount()
-      this.app = null
-    }
-    if (this.container) {
-      this.container.remove()
-    }
-
-    const div = document.createElement('div')
-    div.style.width = '100%'
-    div.style.height = 'auto'
-    div.style.minHeight = '94px'
-    this.container = div
-    rootEl.appendChild(div)
-
-    // Pass properties to Vue component
-    this.app = createApp(CustomNode, {
-      properties: this.props.model.properties,
-      type: this.props.model.type,
-      isSelected: this.props.model.isSelected
-    })
-
-    // Register all icons used in CustomNode.vue iconMap
-    // These must be registered as components since CustomNode uses <component :is="iconComponent" />
-    const iconComponents = {
-      Collection,
-      Document,
-      Ship,
-      Location,
-      Connection,
-      Switch,
-      Delete,
-      DataLine,
-      TrendCharts,
-      Setting,
-      Refresh,
-      Monitor
-    }
-    for (const [name, component] of Object.entries(iconComponents)) {
-      this.app.component(name, component)
-    }
-
-    this.app.mount(div)
-
-    // Auto-adjust height after mount
-    requestAnimationFrame(() => {
-      this.updateNodeHeight(div)
-    })
-  }
-
-  private updateNodeHeight(container: HTMLDivElement) {
-    const contentHeight = container.scrollHeight || container.offsetHeight
-    const minHeight = 94 // 70px min content + 24px padding (12px top + 12px bottom)
-    if (contentHeight > 0) {
-      const newHeight = Math.max(contentHeight, minHeight)
-      if (newHeight !== this.props.model.height) {
-        this.props.model.setProperties({ _contentHeight: newHeight })
-        this.props.model.height = newHeight
-        // Update the root element height
-        const rootEl = container.parentElement
-        if (rootEl) {
-          rootEl.style.height = `${newHeight}px`
-        }
-      }
-    }
-  }
-}
-
-class VueComponentModel extends RectNodeModel {
+class CustomNodeModel extends VueNodeModel {
   initNodeData(data: any) {
     super.initNodeData(data)
-    this.width = 200
-    // Use stored content height or default (94 = 70px min content + 24px padding)
-    this.height = data.properties?._contentHeight || 94
-    this.text.editable = false // Disable default text editing
-  }
-
-  setAttributes() {
-    super.setAttributes()
-    if (this.type !== 'condition_judgment') return
-    const height = this.height || 94
-    const width = this.width || 200
-    this.anchorsOffset = buildConditionAnchorOffsets(this.properties, width, height)
+    if (this.type === 'condition_judgment') {
+      this.width = 220
+      this.height = 120
+    }
   }
 
   getDefaultAnchor() {
     if (this.type !== 'condition_judgment') {
       return super.getDefaultAnchor()
     }
-    const height = this.height || 94
-    const width = this.width || 200
-    const offsets = buildConditionAnchorOffsets(this.properties, width, height)
+    const offsets = buildConditionAnchorOffsets(this.properties as Record<string, any>, this.width, this.height)
     return buildConditionAnchorsFromOffsets(offsets, this.x, this.y)
   }
 
-  getTargetAnchor(position: { x: number; y: number }) {
-    if (this.type !== 'condition_judgment') {
-      return super.getTargetAnchor(position)
+  setAttributes() {
+    super.setAttributes()
+    if (this.type === 'condition_judgment') {
+      const offsets = buildConditionAnchorOffsets(this.properties as Record<string, any>, this.width, this.height)
+      this.anchorsOffset = offsets
     }
-    const height = this.height || 94
-    const width = this.width || 200
-    const offsets = buildConditionAnchorOffsets(this.properties, width, height)
-    const anchors = buildConditionAnchorsFromOffsets(offsets, this.x, this.y)
-    const targetAnchors = anchors.filter((anchor) => anchor.id === 'onInput')
-    if (!targetAnchors.length) {
-      return super.getTargetAnchor(position)
-    }
-    let min = Infinity
-    let index = 0
-    const target = targetAnchors[0]
-    const dx = target.x
-    const dy = target.y
-    const distance = Math.sqrt(Math.pow(dx - position.x, 2) + Math.pow(dy - position.y, 2))
-    if (distance < min) {
-      min = distance
-      index = anchors.findIndex((anchor) => anchor.id === target.id)
-    }
-    return { index, anchor: target }
-  }
-
-  getNodeStyle() {
-    const style = super.getNodeStyle()
-    style.stroke = 'transparent' // Managed by Vue component
-    style.fill = 'transparent'
-    return style
   }
 }
 
@@ -1876,12 +1774,12 @@ const registerComponentNodes = () => {
   components.value.forEach((comp: any) => {
     if (!comp?.id || registeredNodeTypes.has(comp.id)) return
 
-    // Register as Vue Node
-    lfInstance.value?.register({
+    // 使用 vue-node-registry 注册 Vue 节点
+    register({
       type: comp.id,
-      view: VueComponentNode,
-      model: VueComponentModel
-    })
+      component: CustomNode,
+      model: CustomNodeModel
+    }, lfInstance.value!)
     registeredNodeTypes.add(comp.id)
   })
 }
@@ -1929,6 +1827,10 @@ const initLogicFlow = () => {
     type: 'glow-edge',
     view: GlowEdgeView,
     model: GlowEdgeModel
+  })
+
+  lf.on('graph:rendered', ({ graphModel }) => {
+    flowId.value = graphModel.flowId
   })
 
   lf.on('node:click', ({ data, isSelected }) => {
