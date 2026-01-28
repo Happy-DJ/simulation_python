@@ -85,6 +85,7 @@ desktop.ini
 
 # Chat History
 .chat/
+.sisyphus/
 
 # Environment Variables
 .env

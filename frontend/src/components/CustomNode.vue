@@ -1,5 +1,5 @@
 <template>
-  <div class="custom-node-card" :class="{ 'is-selected': isSelected }">
+  <div ref="rootRef" class="custom-node-card" :class="{ 'is-selected': isSelected }">
     <div class="node-header" :style="{ background: headerColor }">
       <div class="node-icon">
         <component :is="iconComponent" />
@@ -42,7 +42,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { Collection, Document, Ship, Location, Connection, Delete, DataLine, TrendCharts, Setting, Refresh, Monitor } from "@element-plus/icons-vue"
 import { Split } from "lucide-vue-next"
 
@@ -185,14 +185,62 @@ const getOutputPortPosition = (idx: number) => {
   const step = totalPorts > 1 ? range / (totalPorts - 1) : 0
   return `${startPercent + (step * idx)}%`
 }
+
+const rootRef = ref<HTMLElement | null>(null)
+const lastWidth = ref(0)
+const lastHeight = ref(0)
+let resizeObserver: ResizeObserver | null = null
+
+const updateNodeSize = () => {
+  const el = rootRef.value
+  if (!el || !props.node) return
+  if (!el.isConnected) return
+  const nodeX = Number((props.node as any)?.x ?? (props.node as any)?.model?.x)
+  const nodeY = Number((props.node as any)?.y ?? (props.node as any)?.model?.y)
+  if (!Number.isFinite(nodeX) || !Number.isFinite(nodeY)) return
+  const rect = el.getBoundingClientRect()
+  const width = Math.max(220, Math.round(rect.width))
+  const height = Math.max(100, Math.round(Math.max(rect.height, el.scrollHeight)))
+  if (!Number.isFinite(width) || !Number.isFinite(height)) return
+  if (width <= 0 || height <= 0) return
+  if (width === lastWidth.value && height === lastHeight.value) return
+  lastWidth.value = width
+  lastHeight.value = height
+
+  if (typeof props.node.setProperties === 'function') {
+    props.node.setProperties({ width, height })
+  }
+  if (typeof (props.node as any).setAttributes === 'function') {
+    ;(props.node as any).setAttributes()
+  } else if ((props.node as any).model && typeof (props.node as any).model?.setAttributes === 'function') {
+    ;(props.node as any).model.setAttributes()
+  }
+}
+
+onMounted(() => {
+  nextTick(() => {
+    updateNodeSize()
+    if (!rootRef.value) return
+    resizeObserver = new ResizeObserver(() => {
+      updateNodeSize()
+    })
+    resizeObserver.observe(rootRef.value)
+  })
+})
+
+onUnmounted(() => {
+  resizeObserver?.disconnect()
+  resizeObserver = null
+})
 </script>
 
 <style scoped>
 .custom-node-card {
   position: relative;
   width: 100%;
-  min-height: 94px;
-  height: auto;
+  min-height: 100px;
+  min-width: 220px;
+  height: 100%;
   padding: 12px;
   background: var(--panel-bg-color, rgba(15, 23, 42, 0.92));
   border: 1px solid var(--border-color, #334155);

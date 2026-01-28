@@ -105,7 +105,7 @@
 
         <!-- LogicFlow Canvas -->
         <div class="logicflow-container" ref="lfContainer" @dragover.prevent @drop="onDropNodeFromSidebar"></div>
-        <TeleportContainer :flow-id="flowId" />
+        <TeleportContainer v-if="flowId" :flow-id="flowId" />
 
         <!-- Canvas Info Overlay -->
         <div class="canvas-info">
@@ -654,6 +654,14 @@ const flowId = ref('')
 class CustomNodeModel extends VueNodeModel {
   initNodeData(data: any) {
     super.initNodeData(data)
+    if (!Number.isFinite(this.x)) this.x = 200
+    if (!Number.isFinite(this.y)) this.y = 200
+    const propWidth = Number((this.properties as Record<string, any>)?.width)
+    const propHeight = Number((this.properties as Record<string, any>)?.height)
+    if (Number.isFinite(propWidth) && propWidth > 0) this.width = Math.max(220, propWidth)
+    if (Number.isFinite(propHeight) && propHeight > 0) this.height = Math.max(100, propHeight)
+    if (!this.width) this.width = 220
+    if (!this.height) this.height = 100
     if (this.type === 'condition_judgment') {
       this.width = 220
       this.height = 120
@@ -661,6 +669,8 @@ class CustomNodeModel extends VueNodeModel {
   }
 
   getDefaultAnchor() {
+    if (!Number.isFinite(this.x)) this.x = 200
+    if (!Number.isFinite(this.y)) this.y = 200
     if (this.type !== 'condition_judgment') {
       return super.getDefaultAnchor()
     }
@@ -670,7 +680,17 @@ class CustomNodeModel extends VueNodeModel {
 
   setAttributes() {
     super.setAttributes()
+    if (!Number.isFinite(this.x)) this.x = 200
+    if (!Number.isFinite(this.y)) this.y = 200
+    const propWidth = Number((this.properties as Record<string, any>)?.width)
+    const propHeight = Number((this.properties as Record<string, any>)?.height)
+    if (Number.isFinite(propWidth) && propWidth > 0) this.width = Math.max(220, propWidth)
+    if (Number.isFinite(propHeight) && propHeight > 0) this.height = Math.max(100, propHeight)
     if (this.type === 'condition_judgment') {
+      const fixedWidth = Number.isFinite(propWidth) && propWidth > 0 ? Math.max(220, propWidth) : 220
+      const fixedHeight = Number.isFinite(propHeight) && propHeight > 0 ? Math.max(120, propHeight) : 120
+      this.width = fixedWidth
+      this.height = fixedHeight
       const offsets = buildConditionAnchorOffsets(this.properties as Record<string, any>, this.width, this.height)
       this.anchorsOffset = offsets
     }
@@ -1077,6 +1097,28 @@ const resetZoom = () => {
   lfInstance.value.zoom(1)
 }
 
+const sanitizeGraphData = (data: { nodes?: any[]; edges?: any[] } | null) => {
+  if (!data) return { nodes: [], edges: [] }
+  const invalidNodes: Array<{ id: any; type: any; x: any; y: any }> = []
+  const nodes = (data.nodes || []).filter((node: any) => {
+    const x = Number(node?.x)
+    const y = Number(node?.y)
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      invalidNodes.push({ id: node?.id, type: node?.type, x: node?.x, y: node?.y })
+      return false
+    }
+    node.x = x
+    node.y = y
+    return true
+  })
+  if (invalidNodes.length) {
+    console.warn('[LogicFlow] Dropped nodes with invalid positions', invalidNodes)
+  }
+  const nodeIds = new Set(nodes.map((node: any) => node.id))
+  const edges = (data.edges || []).filter((edge: any) => nodeIds.has(edge.sourceNodeId) && nodeIds.has(edge.targetNodeId))
+  return { nodes, edges }
+}
+
 // Switch between initFlow and simFlow modes
 const switchFlowMode = (mode: 'init' | 'sim') => {
   if (mode === flowMode.value || !lfInstance.value) return
@@ -1103,7 +1145,7 @@ const switchFlowMode = (mode: 'init' | 'sim') => {
   // Load the target flow data
   const targetData = mode === 'init' ? cachedFlowData.initFlow : cachedFlowData.simFlow
   if (targetData) {
-    lfInstance.value.render(targetData)
+    lfInstance.value.render(sanitizeGraphData(targetData))
   } else {
     lfInstance.value.clearData()
   }
@@ -1312,8 +1354,8 @@ const onDropNode = (payload: any) => {
   lfInstance.value?.addNode({
     id,
     type: payload.type,
-    x: payload.x,
-    y: payload.y,
+    x: Number.isFinite(payload.x) ? payload.x : 200,
+    y: Number.isFinite(payload.y) ? payload.y : 200,
     properties
   })
 }
@@ -1927,6 +1969,7 @@ const initLogicFlow = () => {
     cursorPosition.y = point.y
   })
 
+  lf.clearData()
   lfInstance.value = lf
 }
 
@@ -1934,16 +1977,27 @@ const loadScenarioToLf = (scenario: any) => {
   if (!lfInstance.value) return
 
   // Helper function to convert components to LogicFlow format
+  const normalizePositionValue = (value: unknown, fallback: number) => {
+    const num = typeof value === 'number' ? value : Number(value)
+    return Number.isFinite(num) ? num : fallback
+  }
   const convertComponentsToLfData = (components: any[]) => {
     const nodes = (components || []).map((c: any) => {
       const props = c.properties || {}
       normalizeComponentRefs(props, c.type)
       props.hooks = normalizeHooks(props.hooks)
+      const position = c.position
+      const x = Array.isArray(position)
+        ? normalizePositionValue(position[0], 200)
+        : normalizePositionValue(position?.x, 200)
+      const y = Array.isArray(position)
+        ? normalizePositionValue(position[1], 200)
+        : normalizePositionValue(position?.y, 200)
       return {
         id: c.id,
         type: c.type,
-        x: c.position?.x || 200,
-        y: c.position?.y || 200,
+        x,
+        y,
         properties: props
       }
     })
@@ -1959,7 +2013,7 @@ const loadScenarioToLf = (scenario: any) => {
       }))
     )
 
-    return { nodes, edges }
+    return sanitizeGraphData({ nodes, edges })
   }
 
   // Load initFlow data (from scenario.config.initFlow or empty)
@@ -1972,7 +2026,7 @@ const loadScenarioToLf = (scenario: any) => {
 
   // Render the current mode's flow
   const currentData = flowMode.value === 'init' ? cachedFlowData.initFlow : cachedFlowData.simFlow
-  lfInstance.value.render(currentData || { nodes: [], edges: [] })
+  lfInstance.value.render(sanitizeGraphData(currentData))
 }
 
 // --- Lifecycle ---

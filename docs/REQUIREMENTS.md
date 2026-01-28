@@ -527,3 +527,15 @@ GET  /api/scenarios/{id}/package/download  # 下载打包文件
 | 帧 (Frame) | 仿真某一时刻的状态快照 |
 | 实体时间线 (Entity Timeline) | 单个实体在仿真中的完整事件序列 |
 | 仿真核心 (Simulation Core) | 仿真引擎和内置组件的代码包 |
+
+---
+
+## REQ-20260128-001
+
+- 描述：修复 ScenarioView 中 LogicFlow 初次渲染出现 NaN transform/foreignObject x/y 的控制台报错
+- 优先级：高
+- 提出时间：2026-01-28
+- 关联任务：TASK-20260128-001
+- 变更记录：
+  - 2026-01-28：新增需求，渲染前过滤无效节点坐标并防止 NaN
+  - 2026-01-28：补充模型层坐标兜底与无效节点日志定位
