@@ -11,10 +11,6 @@
     </div>
     <div class="node-body">
       <div class="node-type-tag">{{ typeLabel }}</div>
-      <!-- Show condition count for condition_judgment -->
-      <div v-if="type === 'condition_judgment' && conditionCount > 0" class="condition-badge">
-        {{ conditionCount }} 条件
-      </div>
     </div>
     <div class="node-ports">
       <template v-if="type === 'condition_judgment'">
@@ -25,8 +21,8 @@
           :style="{ top: getOutputPortPosition(idx) }"
           :title="output.label"
         >
+          <span class="condition-badge">{{ output.label }}</span>
           <span class="port-dot"></span>
-          <span class="port-label">{{ output.label }}</span>
         </div>
       </template>
       <template v-else>
@@ -397,23 +393,21 @@ onUnmounted(() => {
   transform: scale(1.2);
 }
 
-/* Port label for multi-output */
-.port-label {
+/* Condition badge aligned with output ports */
+.output-port.multi-output .condition-badge {
   position: absolute;
   right: 16px;
-  font-size: 9px;
-  color: var(--text-color-secondary, #94A3B8);
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 10px;
+  color: #faad14;
+  background: rgba(250, 173, 20, 0.15);
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid rgba(250, 173, 20, 0.3);
+  font-weight: 500;
   white-space: nowrap;
-  background: rgba(15, 23, 42, 0.9);
-  padding: 1px 4px;
-  border-radius: 2px;
-  opacity: 0;
-  transition: opacity 0.2s;
   pointer-events: none;
-}
-
-.port:hover .port-label {
-  opacity: 1;
 }
 
 /* Connected state indicator */

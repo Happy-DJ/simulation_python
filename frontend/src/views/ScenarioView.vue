@@ -663,8 +663,8 @@ class CustomNodeModel extends VueNodeModel {
     if (!this.width) this.width = 220
     if (!this.height) this.height = 100
     if (this.type === 'condition_judgment') {
-      this.width = 220
-      this.height = 120
+      this.width = Math.max(220, this.width)
+      this.height = Math.max(100, this.height)
     }
   }
 
@@ -687,8 +687,8 @@ class CustomNodeModel extends VueNodeModel {
     if (Number.isFinite(propWidth) && propWidth > 0) this.width = Math.max(220, propWidth)
     if (Number.isFinite(propHeight) && propHeight > 0) this.height = Math.max(100, propHeight)
     if (this.type === 'condition_judgment') {
-      const fixedWidth = Number.isFinite(propWidth) && propWidth > 0 ? Math.max(220, propWidth) : 220
-      const fixedHeight = Number.isFinite(propHeight) && propHeight > 0 ? Math.max(120, propHeight) : 120
+      const fixedWidth = Number.isFinite(propWidth) && propWidth > 0 ? Math.max(220, propWidth) : Math.max(220, this.width)
+      const fixedHeight = Number.isFinite(propHeight) && propHeight > 0 ? Math.max(100, propHeight) : Math.max(100, this.height)
       this.width = fixedWidth
       this.height = fixedHeight
       const offsets = buildConditionAnchorOffsets(this.properties as Record<string, any>, this.width, this.height)
@@ -1337,7 +1337,15 @@ const onDropNode = (payload: any) => {
   }
   // Initialize conditions array for condition_judgment
   if (payload.type === 'condition_judgment') {
-    properties.conditions = []
+    properties.conditions = [
+      {
+        field: '',
+        operator: '==',
+        value: '',
+        label: '条件 1',
+        output: 'onCondition_1'
+      }
+    ]
     properties.matchMode = 'first'
   }
   if (payload.type === 'aircraft_generator') {
@@ -1764,7 +1772,17 @@ const normalizeComponentRefs = (props: Record<string, any>, componentId: string)
   }
   // Initialize conditions for condition_judgment
   if (componentId === 'condition_judgment') {
-    if (!props.conditions) props.conditions = []
+    if (!props.conditions || !props.conditions.length) {
+      props.conditions = [
+        {
+          field: '',
+          operator: '==',
+          value: '',
+          label: '条件 1',
+          output: 'onCondition_1'
+        }
+      ]
+    }
     if (!props.matchMode) props.matchMode = 'first'
   }
   const comp = components.value.find((c) => c.id === componentId)
