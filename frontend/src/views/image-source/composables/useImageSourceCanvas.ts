@@ -81,14 +81,9 @@ export function useImageSourceCanvas(params: UseImageSourceCanvasParams): UseIma
   const updateStageSize = (): void => {
     if (!konvaWrap.value) return
     const rect = konvaWrap.value.getBoundingClientRect()
-    const prevWidth = stageCfg.width
-    const prevHeight = stageCfg.height
+    // Keep (0,0) at top-left, do not center
     stageCfg.width = Math.max(1, Math.floor(rect.width))
     stageCfg.height = Math.max(1, Math.floor(rect.height))
-    if (prevWidth && prevHeight) {
-      stageCfg.x += (stageCfg.width - prevWidth) / 2
-      stageCfg.y += (stageCfg.height - prevHeight) / 2
-    }
   }
 
   const updateCursorState = (): void => {

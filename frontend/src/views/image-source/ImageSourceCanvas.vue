@@ -6,6 +6,7 @@
       'pan-ready': isPanReady && !isPanning,
       'pan-active': isPanning
     }"
+    :style="{ backgroundPosition: bgPosition }"
     ref="konvaWrap"
     @dragover.prevent="$emit('drag-over', $event)"
     @dragleave="$emit('drag-leave')"
@@ -161,7 +162,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, PropType } from 'vue'
+import { ref, PropType, computed } from 'vue'
 import {
   Pointer,
   Share,
@@ -198,7 +199,7 @@ const emit = defineEmits<{
 }>()
 
 // Props
-defineProps({
+const props = defineProps({
   stageCfg: {
     type: Object,
     required: true
@@ -309,6 +310,11 @@ const getResNode = (id: string) => {
   return resRefs.value[id]
 }
 
+const bgPosition = computed(() => {
+  // @ts-ignore
+  return `${props.stageCfg.x}px ${props.stageCfg.y}px`
+})
+
 // Expose
 defineExpose({
   konvaWrap,
@@ -322,7 +328,9 @@ defineExpose({
 .canvas-container {
   flex: 1;
   position: relative;
-  background-color: #f1f5f9;
+  background: #0f172a;
+  background-image: radial-gradient(circle, rgba(100, 116, 139, 0.5) 1px, transparent 1px);
+  background-size: 20px 20px;
   overflow: hidden;
   cursor: grab;
 
@@ -344,9 +352,11 @@ defineExpose({
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
-  background: white;
+  background: rgba(15, 23, 42, 0.9);
+  backdrop-filter: blur(10px);
   padding: 8px 16px;
   border-radius: 8px;
+  border: 1px solid var(--border-color);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   display: flex;
   align-items: center;
@@ -358,9 +368,11 @@ defineExpose({
   position: absolute;
   bottom: 24px;
   right: 24px;
-  background: white;
+  background: rgba(15, 23, 42, 0.9);
+  backdrop-filter: blur(10px);
   padding: 4px 8px;
   border-radius: 8px;
+  border: 1px solid var(--border-color);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   display: flex;
   align-items: center;
@@ -369,10 +381,18 @@ defineExpose({
 
   .zoom-value {
     font-size: 12px;
-    color: #64748b;
+    color: #94a3b8;
     width: 48px;
     text-align: center;
     margin-right: 4px;
+    font-family: monospace;
+  }
+  
+  :deep(.el-button) {
+    color: #94a3b8;
+    &:hover {
+      color: #fff;
+    }
   }
 }
 </style>

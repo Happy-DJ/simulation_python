@@ -66,7 +66,7 @@
           @drag-leave="onDragLeave"
           @set-draw-mode="drawMode = $event"
           @start-path="startPathDrawing"
-          @finish-path="finishPath"
+          @finish-path="handleFinishPath"
           @zoom="zoom"
           @reset-zoom="resetZoom"
           @trigger-upload="triggerUpload"
@@ -111,6 +111,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { Flag, Plane, DoorOpen, RectangleHorizontal } from 'lucide-vue-next'
 
 // Subcomponents
@@ -132,7 +133,12 @@ import type { ResourceItem } from '@/types'
 const router = useRouter()
 
 // Refs for template
-const canvasComponentRef = ref<any>(null)
+const canvasComponentRef = ref<{
+  konvaWrap?: HTMLElement | null
+  stageRef?: any
+  transformerRef?: any
+  getResNode?: (id: string) => any
+} | null>(null)
 // Extract internal refs from canvas component after mount, but we need to pass refs TO composables
 // Actually, useImageSourceCanvas expects refs to be passed in.
 // But the elements are inside the child component.
@@ -226,7 +232,7 @@ const {
   continuePathDrawing,
   createPath,
   startPathDrawing,
-  finishPath
+  finishPath: finishPathLogic
 } = useImageSourcePaths(drawMode, lastPointer)
 
 // 5. Inputs Logic
@@ -335,7 +341,7 @@ const clearResourceSelection = () => {
 }
 
 const extraProps = (type: string) => {
-  const props: Record<string, any[]> = {
+  const props: Record<string, Array<{ name: string; label: string; type: string }>> = {
     runway: [
       { name: 'width', label: '宽度', type: 'number' },
       { name: 'height', label: '长度', type: 'number' }
@@ -347,7 +353,7 @@ const extraProps = (type: string) => {
   return props[type] || []
 }
 
-const getStagePointerWorld = (stage: any) => {
+const getStagePointerWorld = (stage?: { getPointerPosition?: () => { x: number; y: number } | null; position?: () => { x: number; y: number } }) => {
   const pos = stage?.getPointerPosition?.()
   if (!pos) return null
   const stagePos = stage?.position?.() || { x: stageCfg.x, y: stageCfg.y }
@@ -607,10 +613,15 @@ const onStagePointerUp = () => {
   }
 }
 
+const handleFinishPath = () => {
+  finishPathLogic()
+  ElMessage.success('路径绘制完成')
+}
+
 const onStageDoubleClick = () => {
   if (drawMode.value !== 'path') return
   if (!selectedPath.value || selectedPath.value.points.length < 2) return
-  finishPath()
+  handleFinishPath()
 }
 
 // Keyboard shortcuts
