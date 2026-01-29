@@ -425,3 +425,22 @@
 ### 2026-01-28
 - 新增 ScenarioView LogicFlow NaN 渲染修复任务
 - 追加模型层坐标兜底与渲染前无效节点记录
+
+---
+
+## TASK-20260129-001
+
+- 名称：前端规范化与页面拆分
+- 描述：拆分所有 views 页面为子组件与 composables，统一类型，规范样式
+- 关联需求：REQ-20260129-001
+- 负责人：全栈开发
+- 时间节点：2026-01-29 完成
+- 依赖任务：无
+- 子任务：
+  1. TASK-20260129-001-01：ScenarioView 拆分（6 组件 + 5 composables）
+  2. TASK-20260129-001-02：ImageSourceView 拆分（7 组件 + 4 composables）
+  3. TASK-20260129-001-03：SimulationView 拆分（4 组件 + 3 composables）
+  4. TASK-20260129-001-04：ComponentManagementView 拆分（3 组件 + 1 composable）
+  5. TASK-20260129-001-05：类型统一与 any 清理
+  6. TASK-20260129-001-06：内联样式迁移
+  7. TASK-20260129-001-07：路由标题与 package.json 修复
