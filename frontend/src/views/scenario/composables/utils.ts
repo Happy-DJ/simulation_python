@@ -1,3 +1,5 @@
+import type { LogicFlowGraphData, LogicFlowNode, LogicFlowEdge, ComponentItem, ComponentPropertyDef } from '@/types'
+
 export const createDefaultHooks = () => ({
   init: '',
   start: '',
@@ -9,25 +11,28 @@ export const createDefaultHooks = () => ({
   destroy: ''
 })
 
-export const normalizeHooks = (hooks: Record<string, any> | undefined) => {
-  const normalized = {
+export const normalizeHooks = (hooks: Record<string, unknown> | undefined) => {
+  const normalized: Record<string, string> = {
     ...createDefaultHooks(),
-    ...(hooks || {})
+    ...(hooks || {}) as Record<string, string>
   }
-  Object.keys(normalized).forEach((k) => {
-    const key = k as keyof typeof normalized
-    if (Array.isArray(normalized[key])) {
-      (normalized[key] as any) = (normalized[key] as any)[0] || ''
+  Object.keys(normalized).forEach((key) => {
+    const value = normalized[key]
+    if (Array.isArray(value)) {
+      normalized[key] = (value as string[])[0] || ''
     }
   })
-  if (!normalized.start && hooks?.beforeExec) {
-    normalized.start = Array.isArray(hooks.beforeExec) ? hooks.beforeExec[0] || '' : hooks.beforeExec
+  const hooksRecord = hooks as Record<string, unknown> | undefined
+  if (!normalized.start && hooksRecord?.beforeExec) {
+    normalized.start = Array.isArray(hooksRecord.beforeExec) 
+      ? (hooksRecord.beforeExec as string[])[0] || '' 
+      : hooksRecord.beforeExec as string
   }
   return normalized
 }
 
-export const normalizeComponentRefs = (props: Record<string, any>, componentId: string, components: any[]) => {
-  props.hooks = normalizeHooks(props.hooks)
+export const normalizeComponentRefs = (props: Record<string, unknown>, componentId: string, components: ComponentItem[]) => {
+  props.hooks = normalizeHooks(props.hooks as Record<string, unknown> | undefined)
   if (props.inputKey && !props.globalInputs) {
     props.globalInputs = [props.inputKey]
     delete props.inputKey
@@ -50,7 +55,7 @@ export const normalizeComponentRefs = (props: Record<string, any>, componentId: 
     }
   }
   if (componentId === 'condition_judgment') {
-    if (!props.conditions || !props.conditions.length) {
+    if (!props.conditions || !(props.conditions as unknown[]).length) {
       props.conditions = [
         {
           field: '',
@@ -65,7 +70,7 @@ export const normalizeComponentRefs = (props: Record<string, any>, componentId: 
   }
   const comp = components.find((c) => c.id === componentId)
   if (!comp) return
-  comp.properties?.forEach((prop: any) => {
+  comp.definition?.properties?.forEach((prop: ComponentPropertyDef) => {
     if (prop.type === 'json') {
       const existingValue = props[prop.name]
       if (existingValue && typeof existingValue === 'object') {
@@ -74,40 +79,42 @@ export const normalizeComponentRefs = (props: Record<string, any>, componentId: 
     }
     if (prop.type !== 'component_ref') return
     const existing = props[prop.name]
+    const defaultValue = prop.default as { method?: string; params?: unknown[] } | undefined
     if (typeof existing === 'string' && existing.trim()) {
       props[prop.name] = {
         ref: existing,
-        method: prop.default?.method || '',
-        params: prop.default?.params || [],
-        paramsText: JSON.stringify(prop.default?.params || [])
+        method: defaultValue?.method || '',
+        params: defaultValue?.params || [],
+        paramsText: JSON.stringify(defaultValue?.params || [])
       }
       return
     }
-    if (existing && typeof existing === 'object' && 'ref' in existing) {
-      if (!('paramsText' in existing)) {
-        existing.paramsText = JSON.stringify(existing.params || [])
+    if (existing && typeof existing === 'object' && 'ref' in (existing as object)) {
+      const existingRef = existing as { ref: string; method?: string; params?: unknown[]; paramsText?: string }
+      if (!('paramsText' in existingRef)) {
+        existingRef.paramsText = JSON.stringify(existingRef.params || [])
       }
-      if (!('method' in existing) || existing.method === undefined) {
-        existing.method = prop.default?.method || ''
+      if (!('method' in existingRef) || existingRef.method === undefined) {
+        existingRef.method = defaultValue?.method || ''
       }
-      if (!('params' in existing)) {
-        existing.params = prop.default?.params || []
+      if (!('params' in existingRef)) {
+        existingRef.params = defaultValue?.params || []
       }
     } else {
       props[prop.name] = {
         ref: '',
-        method: prop.default?.method || '',
-        params: prop.default?.params || [],
-        paramsText: JSON.stringify(prop.default?.params || [])
+        method: defaultValue?.method || '',
+        params: defaultValue?.params || [],
+        paramsText: JSON.stringify(defaultValue?.params || [])
       }
     }
   })
 }
 
-export const sanitizeGraphData = (data: { nodes?: any[]; edges?: any[] } | null) => {
+export const sanitizeGraphData = (data: LogicFlowGraphData | null): LogicFlowGraphData => {
   if (!data) return { nodes: [], edges: [] }
-  const invalidNodes: Array<{ id: any; type: any; x: any; y: any }> = []
-  const nodes = (data.nodes || []).filter((node: any) => {
+  const invalidNodes: Array<{ id: string; type: string; x: unknown; y: unknown }> = []
+  const nodes = (data.nodes || []).filter((node: LogicFlowNode) => {
     const x = Number(node?.x)
     const y = Number(node?.y)
     if (!Number.isFinite(x) || !Number.isFinite(y)) {
@@ -121,7 +128,7 @@ export const sanitizeGraphData = (data: { nodes?: any[]; edges?: any[] } | null)
   if (invalidNodes.length) {
     console.warn('[LogicFlow] Dropped nodes with invalid positions', invalidNodes)
   }
-  const nodeIds = new Set(nodes.map((node: any) => node.id))
-  const edges = (data.edges || []).filter((edge: any) => nodeIds.has(edge.sourceNodeId) && nodeIds.has(edge.targetNodeId))
+  const nodeIds = new Set(nodes.map((node: LogicFlowNode) => node.id))
+  const edges = (data.edges || []).filter((edge: LogicFlowEdge) => nodeIds.has(edge.sourceNodeId) && nodeIds.has(edge.targetNodeId))
   return { nodes, edges }
 }

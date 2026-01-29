@@ -1,12 +1,13 @@
 import { ref, computed } from 'vue'
 import { useScenarioStore } from '@/stores/scenario'
 import { ElMessage } from 'element-plus'
+import type { ScenarioItem } from '@/types'
 
 export const useScenarioData = () => {
   const scenarioStore = useScenarioStore()
   
   const currentScenarioId = ref('')
-  const currentScenario = ref<any>(null)
+  const currentScenario = ref<ScenarioItem | null>(null)
   const currentScenarioImageSource = ref<string | undefined>(undefined)
   const scenarioManagerVisible = ref(false)
   const createDialog = ref(false)

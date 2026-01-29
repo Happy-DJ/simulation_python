@@ -1,12 +1,13 @@
 import { computed, Ref } from "vue"
+import type { SimulationStatistics, SimulationHourlyData } from "@/types"
 
-export function useSimulationCharts(statistics: Ref<any>) {
+export function useSimulationCharts(statistics: Ref<SimulationStatistics>) {
   const chartOption = computed(() => {
-    const hourly = statistics.value.hourlyStats || []
-    const categories = hourly.map((h: any, idx: number) => h.hour ?? idx)
-    const arrivals = hourly.map((h: any) => h.arrivals ?? 0)
-    const departures = hourly.map((h: any) => h.departures ?? 0)
-    const entityCount = hourly.map((h: any) => h.entityCount ?? 0)
+    const hourly = statistics.value.hourly || []
+    const categories = hourly.map((h: SimulationHourlyData, idx: number) => h.hour ?? idx)
+    const arrivals = hourly.map((h: SimulationHourlyData) => h.arrivals ?? 0)
+    const departures = hourly.map((h: SimulationHourlyData) => h.departures ?? 0)
+    const entityCount = hourly.map((h: SimulationHourlyData) => h.entityCount ?? 0)
 
     return {
       tooltip: { 

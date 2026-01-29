@@ -2,6 +2,7 @@ import { ref, computed, reactive } from "vue"
 import { useSimulationStore } from "@/stores/simulation"
 import { useScenarioStore } from "@/stores/scenario"
 import { useImageSourceStore } from "@/stores/imageSource"
+import type { SimulationStatistics, SimulationEntityTimeline } from "@/types"
 
 export function useSimulationData() {
   const simulationStore = useSimulationStore()
@@ -16,8 +17,8 @@ export function useSimulationData() {
   const selectedSimulationId = ref<string | null>(null)
   const selectedEntityId = ref<string | null>(null)
   
-  const entityTimeline = ref<any[]>([])
-  const statistics = ref<any>({})
+  const entityTimeline = ref<SimulationEntityTimeline[]>([])
+  const statistics = ref<SimulationStatistics>({ totalEntities: 0, activeEntities: 0, completedEntities: 0, hourly: [] })
   
   const stageCfg = reactive({ width: 1200, height: 800, scaleX: 1, scaleY: 1 })
   const bgImage = ref<HTMLImageElement | null>(null)
@@ -43,11 +44,11 @@ export function useSimulationData() {
   const filteredEntities = computed(() => {
     const list = frameEntities.value
     if (!entitySearch.value) return list
-    return list.filter((e: any) => e.id.includes(entitySearch.value))
+    return list.filter((e) => e.id.includes(entitySearch.value))
   })
 
   const bgConfig = computed(() => ({
-    image: bgImage.value as any,
+    image: bgImage.value as HTMLImageElement | null,
     width: stageCfg.width,
     height: stageCfg.height,
     opacity: 0.8
@@ -115,8 +116,8 @@ export function useSimulationData() {
   const selectEntity = async (id: string) => {
     selectedEntityId.value = id
     if (!selectedSimulationId.value) return
-    const res: any = await simulationStore.getEntityTimeline(selectedSimulationId.value, id)
-    entityTimeline.value = res?.timeline || res?.data || []
+    const res = await simulationStore.getEntityTimeline(selectedSimulationId.value, id)
+    entityTimeline.value = Array.isArray(res) ? res : []
   }
 
   return {
