@@ -2,18 +2,14 @@
  * SSE (Server-Sent Events) utility for real-time updates
  */
 
-export interface SSEMessage {
-  type: string
-  data: any
-  timestamp: string
-}
+import type { SSEMessage, SSEMessageHandler } from '@/types'
 
-export type SSEMessageHandler = (message: SSEMessage) => void
+export type { SSEMessage, SSEMessageHandler }
 
 export class SSEClient {
   private eventSource: EventSource | null = null
   private url: string
-  private handlers: Map<string, SSEMessageHandler[]> = new Map()
+  private handlers: Map<string, SSEMessageHandler<unknown>[]> = new Map()
   private reconnectAttempts = 0
   private maxReconnectAttempts = 5
   private reconnectDelay = 1000
@@ -36,7 +32,7 @@ export class SSEClient {
 
     this.eventSource.onmessage = (event) => {
       try {
-        const message: SSEMessage = JSON.parse(event.data)
+        const message: SSEMessage<unknown> = JSON.parse(event.data)
         this.dispatchMessage(message)
       } catch (e) {
         console.error('[SSE] Failed to parse message:', e)
@@ -57,20 +53,20 @@ export class SSEClient {
     }
   }
 
-  on(eventType: string, handler: SSEMessageHandler): void {
+  on<T = unknown>(eventType: string, handler: SSEMessageHandler<T>): void {
     if (!this.handlers.has(eventType)) {
       this.handlers.set(eventType, [])
     }
-    this.handlers.get(eventType)!.push(handler)
+    this.handlers.get(eventType)!.push(handler as SSEMessageHandler<unknown>)
   }
 
-  off(eventType: string, handler?: SSEMessageHandler): void {
+  off<T = unknown>(eventType: string, handler?: SSEMessageHandler<T>): void {
     if (!handler) {
       this.handlers.delete(eventType)
     } else {
       const handlers = this.handlers.get(eventType)
       if (handlers) {
-        const index = handlers.indexOf(handler)
+        const index = handlers.indexOf(handler as SSEMessageHandler<unknown>)
         if (index > -1) {
           handlers.splice(index, 1)
         }
@@ -78,14 +74,12 @@ export class SSEClient {
     }
   }
 
-  private dispatchMessage(message: SSEMessage): void {
-    // Dispatch to specific type handlers
+  private dispatchMessage(message: SSEMessage<unknown>): void {
     const handlers = this.handlers.get(message.type)
     if (handlers) {
       handlers.forEach(handler => handler(message))
     }
 
-    // Dispatch to wildcard handlers
     const wildcardHandlers = this.handlers.get('*')
     if (wildcardHandlers) {
       wildcardHandlers.forEach(handler => handler(message))
@@ -109,7 +103,6 @@ export class SSEClient {
   }
 }
 
-// Singleton instance for component SSE
 let componentSSE: SSEClient | null = null
 
 export function getComponentSSE(): SSEClient {

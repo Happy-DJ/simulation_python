@@ -3,7 +3,7 @@ export interface ResourceItem {
   type: string
   name: string
   position: { x: number; y: number }
-  properties: Record<string, any>
+  properties: Record<string, unknown>
   icon?: string
   image?: string
 }
@@ -22,7 +22,7 @@ export interface PathItem {
   name: string
   points: PathPoint[]
   width?: number
-  properties?: Record<string, any>
+  properties?: Record<string, unknown>
 }
 
 export interface ImageSourceConfig {
@@ -46,7 +46,7 @@ export interface ImageSourceItem {
 export interface ComponentRef {
   ref: string
   method: string
-  params: any[]
+  params: unknown[]
 }
 
 export interface ComponentConnection {
@@ -60,7 +60,7 @@ export interface ScenarioComponent {
   type: string
   name: string
   position: { x: number; y: number }
-  properties: Record<string, any>
+  properties: Record<string, unknown>
   connections: ComponentConnection[]
 }
 
@@ -69,7 +69,7 @@ export interface ScenarioConfig {
   components: ScenarioComponent[]
   initFlow?: ScenarioComponent[]
   simFlow?: ScenarioComponent[]
-  baseData?: Record<string, any>
+  baseData?: Record<string, unknown>
   simulationDuration: number
   stepSize: number
 }
@@ -89,14 +89,14 @@ export interface SimulationFrameEntity {
   type: string
   position: { x: number; y: number }
   state: string
-  properties: Record<string, any>
+  properties: Record<string, unknown>
 }
 
 export interface SimulationFrame {
   time: number
   simTime: string
   entities: SimulationFrameEntity[]
-  events: any[]
+  events: unknown[]
 }
 
 export interface SimulationItem {
@@ -140,7 +140,7 @@ export interface ComponentPropertyDef {
   label: string
   type: string // string, number, boolean, select, file, json, component_ref, image_source_ref, conditions
   required?: boolean
-  default?: any
+  default?: unknown
   options?: ComponentPropertyOption[]
   description?: string
   accept?: string
@@ -198,3 +198,84 @@ export interface ComponentVersion {
   definition: ComponentDefinition
   createdAt?: string
 }
+
+// ============ LogicFlow Types ============
+// Minimal type definitions for LogicFlow graph data
+// (Library does not export these types directly)
+
+export interface LogicFlowNode {
+  id: string
+  type: string
+  x: number
+  y: number
+  text?: string | { x: number; y: number; value: string }
+  properties?: Record<string, unknown>
+}
+
+export interface LogicFlowEdge {
+  id: string
+  type: string
+  sourceNodeId: string
+  targetNodeId: string
+  startPoint?: { x: number; y: number }
+  endPoint?: { x: number; y: number }
+  text?: string | { x: number; y: number; value: string }
+  properties?: Record<string, unknown>
+  // Custom properties for scenario flow
+  outputPort?: string
+  inputPort?: string
+}
+
+export interface LogicFlowGraphData {
+  nodes: LogicFlowNode[]
+  edges: LogicFlowEdge[]
+}
+
+// ============ SSE Types ============
+// Generic SSE message types for real-time updates
+
+export interface SSEMessage<T = unknown> {
+  type: string
+  data: T
+  timestamp: string
+}
+
+export type SSEMessageHandler<T = unknown> = (message: SSEMessage<T>) => void
+
+// SSE message data types for component management
+export interface SSECategoryCountUpdate {
+  categoryId: string
+  componentCount: number
+}
+
+export interface SSEComponentEvent {
+  type: 'component'
+}
+
+export interface SSECategoryEvent {
+  type: 'category'
+}
+
+// ============ Simulation Statistics Types ============
+
+export interface SimulationHourlyData {
+  hour: number
+  arrivals: number
+  departures: number
+  entityCount: number
+}
+
+export interface SimulationStatistics {
+  totalEntities: number
+  activeEntities: number
+  completedEntities: number
+  hourly: SimulationHourlyData[]
+}
+
+export interface SimulationEntityTimeline {
+  time: number
+  state: string
+  position: { x: number; y: number }
+  properties?: Record<string, unknown>
+}
+
