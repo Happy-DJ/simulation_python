@@ -1,0 +1,200 @@
+<template>
+  <div class="top-nav-bar">
+    <div class="nav-left">
+      <span class="app-title">图源配置</span>
+      <!-- Image Source Selector Dropdown -->
+      <div class="source-selector">
+        <el-select
+          :model-value="currentSourceId"
+          filterable
+          placeholder="选择图源..."
+          class="source-dropdown"
+          @change="$emit('select-source', $event)"
+        >
+          <el-option
+            v-for="source in sortedSources"
+            :key="source.id"
+            :label="source.name"
+            :value="source.id"
+          >
+            <div class="source-option">
+              <span class="source-option-name">{{ source.name }}</span>
+              <span class="source-option-time">{{ formatTime(source.updatedAt) }}</span>
+            </div>
+          </el-option>
+        </el-select>
+        <el-button type="primary" class="add-source-btn" @click="$emit('open-create')">
+          <el-icon><Plus /></el-icon>
+        </el-button>
+      </div>
+    </div>
+    <div class="nav-center">
+      <div class="step-progress">
+        <div class="step active">
+          <div class="step-dot">
+            <el-icon><Check /></el-icon>
+          </div>
+          <span class="step-label">图源配置</span>
+        </div>
+        <div class="step-line"></div>
+        <div class="step">
+          <div class="step-dot">2</div>
+          <span class="step-label">场景编辑</span>
+        </div>
+        <div class="step-line"></div>
+        <div class="step">
+          <div class="step-dot">3</div>
+          <span class="step-label">推演运行</span>
+        </div>
+      </div>
+    </div>
+    <div class="nav-right">
+      <el-button @click="$emit('save-source')">存为草稿</el-button>
+      <el-button type="primary" @click="$emit('go-next')">
+        下一步 <el-icon class="ml-1"><ArrowRight /></el-icon>
+      </el-button>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { Plus, Check, ArrowRight } from '@element-plus/icons-vue'
+
+defineProps<{
+  currentSourceId: string
+  sortedSources: Array<{ id: string; name: string; updatedAt?: string }>
+  formatTime: (time?: string) => string
+}>()
+
+defineEmits<{
+  'select-source': [id: string]
+  'open-create': []
+  'save-source': []
+  'go-next': []
+}>()
+</script>
+
+<style scoped lang="scss">
+/* Top Navigation Bar */
+.top-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+  padding: 0 20px;
+  background: var(--header-bg);
+  border-bottom: 1px solid var(--border-color);
+  flex-shrink: 0;
+}
+
+.nav-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.app-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-color);
+}
+
+/* Source Selector Dropdown */
+.source-selector {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.source-dropdown {
+  width: 280px;
+}
+
+.source-dropdown :deep(.el-input__wrapper) {
+  background: var(--card-bg);
+  border-color: var(--border-color);
+}
+
+.source-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+}
+
+.source-option-name {
+  font-size: 13px;
+  color: var(--text-color);
+}
+
+.source-option-time {
+  font-size: 11px;
+  color: var(--text-color-secondary);
+}
+
+.add-source-btn {
+  padding: 8px;
+}
+
+.nav-center {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+}
+
+.step-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--border-color);
+  color: var(--text-color-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.step.active .step-dot {
+  background: var(--primary-color);
+  color: #fff;
+}
+
+.step-label {
+  font-size: 13px;
+  color: var(--text-color-secondary);
+}
+
+.step.active .step-label {
+  color: var(--primary-color);
+  font-weight: 500;
+}
+
+.step-line {
+  width: 40px;
+  height: 2px;
+  background: var(--border-color);
+}
+
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ml-1 {
+  margin-left: 4px;
+}
+</style>
