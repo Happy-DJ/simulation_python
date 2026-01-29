@@ -1,0 +1,100 @@
+<template>
+  <div class="canvas-toolbar">
+    <el-button-group>
+      <el-button size="small" @click="$emit('stepBackward')">
+        <el-icon><ArrowLeft /></el-icon>
+      </el-button>
+      <el-button size="small" @click="$emit('togglePlay')">
+        <el-icon><component :is="isPlaying ? VideoPause : VideoPlay" /></el-icon>
+      </el-button>
+      <el-button size="small" @click="$emit('stepForward')">
+        <el-icon><ArrowRight /></el-icon>
+      </el-button>
+    </el-button-group>
+    
+    <el-select 
+      :model-value="speed" 
+      @update:model-value="$emit('update:speed', $event)"
+      size="small" 
+      style="width: 120px; margin-left: 12px;"
+    >
+      <el-option v-for="s in speedOptions" :key="s" :label="`${s}x`" :value="s" />
+    </el-select>
+    
+    <div class="time-display">
+      <span>{{ formatTime(currentTime) }}</span>
+      <span class="divider">/</span>
+      <span>{{ formatTime(duration) }}</span>
+    </div>
+
+    <div class="timeline-bar-wrapper">
+      <el-slider
+        :model-value="currentTime"
+        :min="0"
+        :max="duration"
+        :step="1"
+        @input="$emit('update:currentTime', $event)"
+        @change="$emit('timeChange')"
+      />
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { VideoPlay, VideoPause, ArrowLeft, ArrowRight } from "@element-plus/icons-vue"
+
+defineProps<{
+  isPlaying: boolean
+  speed: number
+  speedOptions: number[]
+  currentTime: number
+  duration: number
+  formatTime: (t: number) => string
+}>()
+
+defineEmits<{
+  (e: 'togglePlay'): void
+  (e: 'stepForward'): void
+  (e: 'stepBackward'): void
+  (e: 'update:speed', val: number): void
+  (e: 'update:currentTime', val: number): void
+  (e: 'timeChange'): void
+}>()
+</script>
+
+<style scoped lang="scss">
+.canvas-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  background: var(--toolbar-bg);
+  border-bottom: 1px solid var(--border-color);
+  position: relative;
+}
+
+.time-display {
+  margin-left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  font-family: monospace;
+}
+
+.divider {
+  opacity: 0.6;
+}
+
+.timeline-bar-wrapper {
+  flex: 1;
+  margin-left: 20px;
+  margin-right: 12px;
+  
+  :deep(.el-slider) {
+    --el-slider-height: 4px;
+    --el-slider-button-size: 12px;
+  }
+}
+</style>
