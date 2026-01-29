@@ -11,13 +11,13 @@ const router = createRouter({
       path: "/image-source",
       name: "ImageSource",
       component: () => import("@/views/ImageSourceView.vue"),
-      meta: { title: "ͼԴ����" }
+      meta: { title: "图源配置" }
     },
     {
       path: "/scenario",
       name: "Scenario",
       component: () => import("@/views/ScenarioView.vue"),
-      meta: { title: "��������" }
+      meta: { title: "场景编辑" }
     },
     {
       path: "/simulation",
