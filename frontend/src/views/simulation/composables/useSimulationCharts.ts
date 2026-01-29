@@ -1,0 +1,69 @@
+import { computed, Ref } from "vue"
+
+export function useSimulationCharts(statistics: Ref<any>) {
+  const chartOption = computed(() => {
+    const hourly = statistics.value.hourlyStats || []
+    const categories = hourly.map((h: any, idx: number) => h.hour ?? idx)
+    const arrivals = hourly.map((h: any) => h.arrivals ?? 0)
+    const departures = hourly.map((h: any) => h.departures ?? 0)
+    const entityCount = hourly.map((h: any) => h.entityCount ?? 0)
+
+    return {
+      tooltip: { 
+        trigger: "axis", 
+        backgroundColor: 'rgba(0,0,0,0.8)', 
+        borderColor: '#333', 
+        textStyle: { color: '#fff' } 
+      },
+      legend: { 
+        data: ["Arrivals", "Departures", "Entities"], 
+        textStyle: { color: '#aaa' } 
+      },
+      grid: { 
+        left: '3%', 
+        right: '4%', 
+        bottom: '3%', 
+        containLabel: true 
+      },
+      xAxis: { 
+        type: "category", 
+        data: categories, 
+        axisLabel: { color: '#aaa' }, 
+        axisLine: { lineStyle: { color: '#333' } } 
+      },
+      yAxis: { 
+        type: "value", 
+        splitLine: { lineStyle: { color: '#333', type: 'dashed' } }, 
+        axisLabel: { color: '#aaa' } 
+      },
+      series: [
+        { 
+          name: "Arrivals", 
+          type: "line", 
+          data: arrivals, 
+          smooth: true, 
+          itemStyle: { color: '#409eff' } 
+        },
+        { 
+          name: "Departures", 
+          type: "line", 
+          data: departures, 
+          smooth: true, 
+          itemStyle: { color: '#e6a23c' } 
+        },
+        { 
+          name: "Entities", 
+          type: "line", 
+          data: entityCount, 
+          smooth: true, 
+          itemStyle: { color: '#67c23a' } 
+        }
+      ],
+      backgroundColor: 'transparent'
+    }
+  })
+
+  return {
+    chartOption
+  }
+}
