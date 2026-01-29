@@ -1,49 +1,30 @@
 import { defineStore } from "pinia"
 import api from "@/api"
-
-interface ScenarioConfig {
-  imageSourceId?: string
-  components: any[]
-  initFlow?: any[]
-  simFlow?: any[]
-  baseData?: Record<string, any>
-  simulationDuration: number
-  stepSize: number
-}
-
-interface ScenarioItem {
-  id: string
-  name: string
-  description?: string
-  imageSourceId?: string
-  config: ScenarioConfig
-  createdAt?: string
-  updatedAt?: string
-}
+import type { ScenarioItem, ComponentItem } from "@/types"
 
 export const useScenarioStore = defineStore("scenario", {
   state: () => ({
     scenarios: [] as ScenarioItem[],
     loading: false,
-    components: [] as any[],
+    components: [] as ComponentItem[],
   }),
   actions: {
     async fetchScenarios() {
       this.loading = true
       try {
-        const res = await api.get("/api/scenarios")
+        const res = await api.get("/api/scenarios") as unknown as ScenarioItem[]
         this.scenarios = res || []
       } finally {
         this.loading = false
       }
     },
     async createScenario(payload: { name: string; description?: string }) {
-      const res = await api.post("/api/scenarios", payload)
+      const res = await api.post("/api/scenarios", payload) as unknown as ScenarioItem
       this.scenarios.unshift(res)
       return res
     },
-    async updateScenario(id: string, payload: any) {
-      const res = await api.put(`/api/scenarios/${id}`, payload)
+    async updateScenario(id: string, payload: Partial<ScenarioItem>) {
+      const res = await api.put(`/api/scenarios/${id}`, payload) as unknown as ScenarioItem
       const idx = this.scenarios.findIndex((i) => i.id === id)
       if (idx > -1) this.scenarios[idx] = res
       return res
@@ -54,7 +35,7 @@ export const useScenarioStore = defineStore("scenario", {
     },
     async fetchComponents(scope?: "init" | "sim") {
       const params = scope ? `?scope=${scope}` : ""
-      const res = await api.get(`/api/scenarios/components/available${params}`)
+      const res = await api.get(`/api/scenarios/components/available${params}`) as unknown as ComponentItem[]
       this.components = res || []
     },
   },
