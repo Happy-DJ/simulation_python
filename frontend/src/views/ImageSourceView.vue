@@ -113,20 +113,20 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, nextTick, watch } from 'vue'
-import { useImageSourceData } from './composables/useImageSourceData'
-import { useKonvaStage } from './composables/useKonvaStage'
-import { useResourceDnd } from './composables/useResourceDnd'
-import { usePathEditor } from './composables/usePathEditor'
+import { useImageSourceData } from './image-source/composables/useImageSourceData'
+import { useKonvaStage } from './image-source/composables/useKonvaStage'
+import { useResourceDnd } from './image-source/composables/useResourceDnd'
+import { usePathEditor } from './image-source/composables/usePathEditor'
 import type { ResourceItem } from '@/types'
 
 // Components
-import ImageSourceTopNav from './ImageSourceTopNav.vue'
-import ImageSourceResourcePanel from './ImageSourceResourcePanel.vue'
-import ImageSourceCanvas from './ImageSourceCanvas.vue'
-import ImageSourceToolbar from './ImageSourceToolbar.vue'
-import ImageSourcePropertyDrawer from './ImageSourcePropertyDrawer.vue'
-import ImageSourceDialogs from './ImageSourceDialogs.vue'
-import ImageSourceFileInputs from './ImageSourceFileInputs.vue'
+import ImageSourceTopNav from './image-source/ImageSourceTopNav.vue'
+import ImageSourceResourcePanel from './image-source/ImageSourceResourcePanel.vue'
+import ImageSourceCanvas from './image-source/ImageSourceCanvas.vue'
+import ImageSourceToolbar from './image-source/ImageSourceToolbar.vue'
+import ImageSourcePropertyDrawer from './image-source/ImageSourcePropertyDrawer.vue'
+import ImageSourceDialogs from './image-source/ImageSourceDialogs.vue'
+import ImageSourceFileInputs from './image-source/ImageSourceFileInputs.vue'
 
 // Refs for child components
 const canvasRef = ref()
