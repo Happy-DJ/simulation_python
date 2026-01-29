@@ -9,11 +9,11 @@
       </div>
     </div>
     <div class="nav-right">
-      <el-select 
-        :model-value="currentSourceId" 
+      <el-select
+        :model-value="currentSourceId"
         @update:model-value="$emit('select-source', $event)"
-        placeholder="选择图源" 
-        style="width: 200px"
+        placeholder="选择图源"
+        class="source-select"
       >
         <el-option
           v-for="item in sortedSources"
@@ -21,8 +21,8 @@
           :label="item.name"
           :value="item.id"
         >
-          <span style="float: left">{{ item.name }}</span>
-          <span style="float: right; color: #8492a6; font-size: 13px">
+          <span class="option-name">{{ item.name }}</span>
+          <span class="option-time">
             {{ formatTime(item.updatedAt) }}
           </span>
         </el-option>
@@ -105,5 +105,19 @@ defineEmits<{
   display: flex;
   align-items: center;
   gap: 16px;
+}
+
+.source-select {
+  width: 200px;
+}
+
+.option-name {
+  float: left;
+}
+
+.option-time {
+  float: right;
+  color: #8492a6;
+  font-size: 13px;
 }
 </style>

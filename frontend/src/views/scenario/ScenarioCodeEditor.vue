@@ -13,18 +13,18 @@
         <span class="editor-title">
           代码编辑 - {{ hook && target === 'hook' ? hookList.find((h: any) => h.key === hook.type)?.label : (target === 'prop' ? '属性编辑' : '') }}
         </span>
-        <el-select 
+        <el-select
           :model-value="language"
           @update:model-value="$emit('update:language', $event)"
-          size="small" 
-          style="width: 120px"
+          size="small"
+          class="language-select"
         >
           <el-option v-for="opt in languageOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
         </el-select>
       </div>
     </template>
 
-    <div class="code-editor-wrapper" style="border: 1px solid #333; border-radius: 4px; overflow: hidden">
+    <div class="code-editor-wrapper">
       <codemirror
         :model-value="code"
         @update:model-value="$emit('update:code', $event)"
@@ -130,5 +130,15 @@ const extensions = computed(() => {
 .editor-title {
   font-size: 16px;
   font-weight: 600;
+}
+
+.language-select {
+  width: 120px;
+}
+
+.code-editor-wrapper {
+  border: 1px solid #333;
+  border-radius: 4px;
+  overflow: hidden;
 }
 </style>

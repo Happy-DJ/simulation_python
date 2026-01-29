@@ -26,7 +26,7 @@
             </el-menu-item>
           </el-menu>
           <div class="header-actions">
-            <el-switch v-model="isDark" inline-prompt :active-icon="Moon" :inactive-icon="Sunny" @change="toggleTheme" style="margin-left: 16px" />
+            <el-switch v-model="isDark" inline-prompt :active-icon="Moon" :inactive-icon="Sunny" @change="toggleTheme" class="theme-switch" />
           </div>
         </el-header>
         <el-main class="app-main">
@@ -269,6 +269,10 @@ onMounted(() => {
     display: flex;
     align-items: center;
     gap: 12px;
+
+    .theme-switch {
+      margin-left: 16px;
+    }
 
     :deep(.el-switch) {
       --el-switch-on-color: var(--primary-color);

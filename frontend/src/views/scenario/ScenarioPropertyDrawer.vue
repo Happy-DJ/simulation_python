@@ -42,9 +42,9 @@
                       </el-select>
                   </el-form-item>
                   <el-form-item label="数据处理">
-                      <div style="display: flex; gap: 8px; width: 100%;">
+                      <div class="data-process-group">
                           <el-input v-model="node.properties.dataProcess" type="textarea" :rows="3" placeholder="数据处理逻辑..." />
-                          <el-button @click="$emit('openCodeEditor', 'dataProcess', 0, 'prop')" style="padding: 8px;">
+                          <el-button @click="$emit('openCodeEditor', 'dataProcess', 0, 'prop')" class="code-editor-btn">
                               <el-icon><FullScreen /></el-icon>
                           </el-button>
                       </div>
@@ -56,11 +56,11 @@
                   
                   <template v-if="prop.name === 'globalInputs'">
                     <el-form-item :label="prop.label || '全局输入'">
-                        <div v-for="(input, idx) in node.properties[prop.name] || []" :key="idx" style="display:flex; gap:4px; margin-bottom:4px;">
+                        <div v-for="(input, idx) in node.properties[prop.name] || []" :key="idx" class="global-input-item">
                           <el-input v-model="node.properties[prop.name][idx]" placeholder="输入Key" />
                           <el-button type="danger" link @click="node.properties[prop.name].splice(idx, 1)"><el-icon><Delete /></el-icon></el-button>
                         </div>
-                        <el-button size="small" style="width:100%" @click="(node.properties[prop.name] = node.properties[prop.name] || []).push('')">
+                        <el-button size="small" class="add-input-btn" @click="(node.properties[prop.name] = node.properties[prop.name] || []).push('')">
                           <el-icon><Plus /></el-icon> 添加输入
                         </el-button>
                     </el-form-item>
@@ -526,5 +526,25 @@ const getUploadUrl = (prop: any) => {
 :deep(.drawer-no-mask) {
   pointer-events: none !important;
   background: transparent !important;
+}
+
+.data-process-group {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.code-editor-btn {
+  padding: 8px;
+}
+
+.global-input-item {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.add-input-btn {
+  width: 100%;
 }
 </style>

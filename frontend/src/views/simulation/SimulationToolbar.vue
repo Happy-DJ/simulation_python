@@ -12,11 +12,11 @@
       </el-button>
     </el-button-group>
     
-    <el-select 
-      :model-value="speed" 
+    <el-select
+      :model-value="speed"
       @update:model-value="$emit('update:speed', $event)"
-      size="small" 
-      style="width: 120px; margin-left: 12px;"
+      size="small"
+      class="speed-select"
     >
       <el-option v-for="s in speedOptions" :key="s" :label="`${s}x`" :value="s" />
     </el-select>
@@ -91,10 +91,15 @@ defineEmits<{
   flex: 1;
   margin-left: 20px;
   margin-right: 12px;
-  
+
   :deep(.el-slider) {
     --el-slider-height: 4px;
     --el-slider-button-size: 12px;
   }
+}
+
+.speed-select {
+  width: 120px;
+  margin-left: 12px;
 }
 </style>

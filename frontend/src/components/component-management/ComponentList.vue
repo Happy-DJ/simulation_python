@@ -8,7 +8,7 @@
         class="search-input"
         clearable
       />
-      <el-select v-model="statusFilter" placeholder="状态过滤" clearable style="width: 120px">
+      <el-select v-model="statusFilter" placeholder="状态过滤" clearable class="status-filter-select">
         <el-option label="启用" value="enabled" />
         <el-option label="禁用" value="disabled" />
       </el-select>
@@ -78,11 +78,10 @@
     </div>
 
     <!-- List View -->
-    <el-table 
-      v-else 
-      :data="filteredList" 
-      style="width: 100%" 
-      class="cyber-table" 
+    <el-table
+      v-else
+      :data="filteredList"
+      class="cyber-table"
       row-key="id"
       stripe
     >
@@ -234,17 +233,21 @@ const handleDelete = async (row: ComponentItem) => {
     gap: 16px;
     margin-bottom: 16px;
     align-items: center;
-    
+
     .search-input {
       width: 240px;
     }
-    
+
     .spacer {
       flex: 1;
     }
 
     .ml-4 {
       margin-left: 16px;
+    }
+
+    .status-filter-select {
+      width: 120px;
     }
   }
 

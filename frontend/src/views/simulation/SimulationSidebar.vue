@@ -4,7 +4,7 @@
     <div class="panel-header">
       <span>仿真列表</span>
       <div class="header-controls">
-        <el-button-group size="small" style="margin-right: 8px">
+        <el-button-group size="small" class="button-group-margin-right">
           <el-button 
             :class="{ 'is-active': viewMode === 'list' }" 
             @click="$emit('update:viewMode', 'list')" 
@@ -72,7 +72,7 @@
     </div>
 
     <!-- Entity List -->
-    <div class="panel-header" style="margin-top: 8px;">
+    <div class="panel-header entity-header">
       <span>实体列表</span>
       <div class="header-controls">
         <el-button-group size="small">
@@ -194,5 +194,13 @@ defineEmits<{
 .header-controls {
   display: flex;
   align-items: center;
+}
+
+.button-group-margin-right {
+  margin-right: 8px;
+}
+
+.entity-header {
+  margin-top: 8px;
 }
 </style>
