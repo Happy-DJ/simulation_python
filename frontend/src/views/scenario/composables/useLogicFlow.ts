@@ -297,33 +297,44 @@ export const useLogicFlow = (
     
     requestAnimationFrame(() => {
       const rootStyles = getComputedStyle(document.documentElement)
-      const lfCanvasBg = rootStyles.getPropertyValue('--lf-canvas-bg').trim()
-      const lfGridColor = rootStyles.getPropertyValue('--lf-grid-color').trim()
-      const lfEdgeTextFill = rootStyles.getPropertyValue('--lf-edge-text-fill').trim()
-      const lfEdgeTextBg = rootStyles.getPropertyValue('--lf-edge-text-bg').trim()
-      const lfEdgeTextStroke = rootStyles.getPropertyValue('--lf-edge-text-stroke').trim()
-      const lfAnchorLine = rootStyles.getPropertyValue('--lf-anchor-line').trim()
-      const primaryColor = rootStyles.getPropertyValue('--primary-color').trim()
+      const lfCanvasBg = rootStyles.getPropertyValue('--lf-canvas-bg').trim() || '#0f172a'
+      const lfGridColor = rootStyles.getPropertyValue('--lf-grid-color').trim() || 'rgba(100, 116, 139, 0.5)'
+      const lfEdgeTextFill = rootStyles.getPropertyValue('--lf-edge-text-fill').trim() || '#e2e8f0'
+      const lfEdgeTextBg = rootStyles.getPropertyValue('--lf-edge-text-bg').trim() || '#0f172a'
+      const lfEdgeTextStroke = rootStyles.getPropertyValue('--lf-edge-text-stroke').trim() || '#334155'
+      const lfAnchorLine = rootStyles.getPropertyValue('--lf-anchor-line').trim() || '#facc15'
+      const primaryColor = rootStyles.getPropertyValue('--primary-color').trim() || '#409eff'
+      
+      const gridOptions = lf.graphModel.gridOptions
+      const gridSize = gridOptions?.size || 20
+      const gridType = gridOptions?.type || 'dot'
+      const gridVisible = gridOptions?.visible !== false
+      
+      lf.setTheme({
+        background: { backgroundColor: lfCanvasBg },
+        grid: { size: gridSize, visible: gridVisible },
+        anchorLine: { stroke: lfAnchorLine, strokeWidth: 2, strokeDasharray: '6,4' },
+        edgeText: {
+          fill: lfEdgeTextFill,
+          fontSize: 12,
+          fontWeight: 500,
+          textWidth: 100,
+          background: { fill: lfEdgeTextBg, stroke: lfEdgeTextStroke, radius: 4, height: 18 }
+        } as any,
+        polyline: { stroke: primaryColor }
+      })
       
       const bgElement = lfContainer.value?.querySelector('.lf-background') as HTMLElement
       if (bgElement) {
-        bgElement.style.backgroundColor = lfCanvasBg || '#0f172a'
+        bgElement.style.backgroundColor = lfCanvasBg
       }
       
       const gridElement = lfContainer.value?.querySelector('.lf-grid') as HTMLElement
       if (gridElement) {
-        const gridOptions = lf.graphModel.gridOptions
-        const gridSize = gridOptions?.size || 20
-        const gridType = gridOptions?.type || 'dot'
-        const gridVisible = gridOptions?.visible !== false
-        
         if (!gridVisible) {
           gridElement.style.backgroundImage = 'none'
         } else if (gridType === 'mesh') {
-          gridElement.style.backgroundImage = `
-            linear-gradient(${lfGridColor} 1px, transparent 1px),
-            linear-gradient(90deg, ${lfGridColor} 1px, transparent 1px)
-          `
+          gridElement.style.backgroundImage = `linear-gradient(${lfGridColor} 1px, transparent 1px), linear-gradient(90deg, ${lfGridColor} 1px, transparent 1px)`
           gridElement.style.backgroundSize = `${gridSize}px ${gridSize}px`
         } else {
           gridElement.style.backgroundImage = `radial-gradient(circle, ${lfGridColor} 1px, transparent 1px)`
@@ -331,36 +342,9 @@ export const useLogicFlow = (
         }
       }
       
-      const gridConfig = lf.graphModel.gridOptions?.config || {}
-      gridConfig.color = lfGridColor || 'rgba(100, 116, 139, 0.5)'
-      if (lf.graphModel.gridOptions) {
-        lf.graphModel.gridOptions.config = gridConfig
+      if (lf.graphModel.gridOptions?.config) {
+        lf.graphModel.gridOptions.config.color = lfGridColor
       }
-      
-      const theme: any = {
-        fill: lfEdgeTextFill || '#e2e8f0',
-        fontSize: 12,
-        fontWeight: 500,
-        textWidth: 100,
-        background: {
-          fill: lfEdgeTextBg || '#0f172a',
-          stroke: lfEdgeTextStroke || '#334155',
-          radius: 4,
-          height: 18
-        }
-      }
-      
-      lf.setTheme({
-        anchorLine: {
-          stroke: lfAnchorLine || '#facc15',
-          strokeWidth: 2,
-          strokeDasharray: '6,4'
-        },
-        edgeText: theme,
-        polyline: {
-          stroke: primaryColor || '#409eff'
-        }
-      })
       
       refreshCanvas()
     })
