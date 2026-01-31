@@ -689,7 +689,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  background-color: #f8fafc;
+  background-color: var(--app-bg-color);
 }
 
 .main-content {

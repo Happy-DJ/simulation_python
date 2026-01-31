@@ -109,9 +109,9 @@
               'bottom-center',
               'bottom-right'
             ],
-            borderStroke: '#1890FF',
-            anchorStroke: '#1890FF',
-            anchorFill: '#fff'
+            borderStroke: 'var(--primary-color)',
+            anchorStroke: 'var(--primary-color)',
+            anchorFill: 'var(--text-color)'
           }"
         />
         <!-- Preview line during path drawing -->
@@ -328,8 +328,8 @@ defineExpose({
 .canvas-container {
   flex: 1;
   position: relative;
-  background: #0f172a;
-  background-image: radial-gradient(circle, rgba(100, 116, 139, 0.5) 1px, transparent 1px);
+  background: var(--canvas-bg);
+  background-image: radial-gradient(circle, var(--border-color) 1px, transparent 1px);
   background-size: 20px 20px;
   overflow: hidden;
   cursor: grab;
@@ -352,12 +352,12 @@ defineExpose({
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(15, 23, 42, 0.9);
+  background: var(--glass-bg);
   backdrop-filter: blur(10px);
   padding: 8px 16px;
   border-radius: 8px;
   border: 1px solid var(--border-color);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 12px var(--shadow-color);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -368,12 +368,12 @@ defineExpose({
   position: absolute;
   bottom: 24px;
   right: 24px;
-  background: rgba(15, 23, 42, 0.9);
+  background: var(--glass-bg);
   backdrop-filter: blur(10px);
   padding: 4px 8px;
   border-radius: 8px;
   border: 1px solid var(--border-color);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 12px var(--shadow-color);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -381,7 +381,7 @@ defineExpose({
 
   .zoom-value {
     font-size: 12px;
-    color: #94a3b8;
+    color: var(--text-color-secondary);
     width: 48px;
     text-align: center;
     margin-right: 4px;
@@ -389,9 +389,9 @@ defineExpose({
   }
   
   :deep(.el-button) {
-    color: #94a3b8;
+    color: var(--text-color-secondary);
     &:hover {
-      color: #fff;
+      color: var(--text-color);
     }
   }
 }

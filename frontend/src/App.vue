@@ -35,6 +35,9 @@
       </el-container>
     </div>
   </el-config-provider>
+  <!-- <AgentUIAnnotation ref="annotationRef" theme="auto" output-level="standard" @annotation-create="handleCreate" @copy="handleCopy" />
+  <button @click="activate">Start Annotating</button>
+  <button @click="copyOutput()">Copy Output</button> -->
 </template>
 
 <script setup lang="ts">
@@ -43,10 +46,26 @@ import { useRoute } from 'vue-router'
 import zhCn from 'element-plus/dist/locale/zh-cn.mjs'
 import { Monitor, Picture, Connection, VideoPlay, Moon, Sunny, Grid } from '@element-plus/icons-vue'
 
+// import { AgentUIAnnotation, useAgentUIAnnotation } from 'agent-ui-annotation/vue'
+// import type { Annotation } from 'agent-ui-annotation/vue'
+// import { initI18n } from 'agent-ui-annotation'
+
+// const { ref: annotationRef, activate, copyOutput } = useAgentUIAnnotation()
+
+// initI18n({ locale: 'zh-CN' })
+
 const route = useRoute()
 const activeMenu = computed(() => route.path)
 const isDark = ref(true)
 const THEME_KEY = 'theme'
+
+// const handleCreate = (annotation: Annotation) => {
+//   console.log('Created:', annotation)
+// }
+
+// const handleCopy = (markdown: string) => {
+//   console.log('Copied:', markdown)
+// }
 
 const applyTheme = (val: boolean) => {
   const html = document.documentElement

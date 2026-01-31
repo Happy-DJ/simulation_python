@@ -9,6 +9,7 @@
       @save-scenario="saveScenario"
       @go-prev="$router.push('/image-source')"
       @go-next="$router.push('/simulation')"
+      @open-settings="openSettingsDialog"
     />
 
     <div class="main-content">
@@ -88,6 +89,13 @@
       @save="saveCodeEditor"
     />
 
+    <ScenarioSettingsDialog
+      v-model:visible="settingsDialogVisible"
+      :settings="settings"
+      @save="onSaveSettings"
+      @reset="resetToDefaults"
+    />
+
     <div ref="dragGhost" class="drag-ghost">
       <div class="ghost-icon">
         <el-icon><component :is="ghostIcon" /></el-icon>
@@ -105,6 +113,7 @@ import { useScenarioData } from './scenario/composables/useScenarioData'
 import { useLogicFlow } from './scenario/composables/useLogicFlow'
 import { useScenarioEditor } from './scenario/composables/useScenarioEditor'
 import { useScenarioDnd } from './scenario/composables/useScenarioDnd'
+import { useScenarioSettings, type ScenarioSettings } from './scenario/composables/useScenarioSettings'
 import { iconMap } from './scenario/composables/icons'
 
 // Components
@@ -114,9 +123,17 @@ import ScenarioCanvas from './scenario/ScenarioCanvas.vue'
 import ScenarioPropertyDrawer from './scenario/ScenarioPropertyDrawer.vue'
 import ScenarioDialogs from './scenario/ScenarioDialogs.vue'
 import ScenarioCodeEditor from './scenario/ScenarioCodeEditor.vue'
+import ScenarioSettingsDialog from './scenario/ScenarioSettingsDialog.vue'
 
 const scenarioStore = useScenarioStore()
 const imageStore = useImageSourceStore()
+
+const {
+  settings,
+  settingsDialogVisible,
+  openSettingsDialog,
+  resetToDefaults
+} = useScenarioSettings()
 
 // Composables
 const {
@@ -149,7 +166,10 @@ const {
   loadScenarioToLf,
   switchFlowMode,
   zoom,
-  resetZoom
+  resetZoom,
+  refreshCanvas,
+  applySettings,
+  cleanupThemeObserver
 } = useLogicFlow({
   onNodeClick: (data) => editor.handleNodeClick(data),
   onEdgeClick: (data) => editor.handleEdgeClick(data),
@@ -272,23 +292,23 @@ const openCreate = () => {
 
 const saveScenario = async () => {
   if (!currentScenario.value || !lfInstance.value) return
-  // Save logic was complex in original file, including validation and converting back to components
-  // I should have extracted `saveScenario` to a composable or kept it in view but using helpers.
-  // The original `saveScenario` function had `convertLfDataToComponents` inside.
-  // I should move that logic to `useScenarioData` or `useLogicFlow`.
-  // Since `useLogicFlow` handles graph data, it should probably provide `getScenarioData`.
+}
+
+const SETTINGS_CHANGED_EVENT = 'scenario-settings-changed'
+const STORAGE_KEY = 'scenario-settings'
+
+const onSaveSettings = (newSettings: ScenarioSettings) => {
+  Object.assign(settings, newSettings)
   
-  // For now, I'll implement a simplified save here or call a helper.
-  // The helper `convertLfDataToComponents` logic is significant.
-  // I will refactor `saveScenario` to be in `useLogicFlow` or `useScenarioData` but it needs both.
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(newSettings))
   
-  // Let's delegate to a new function in `useLogicFlow` called `getScenarioConfig` and then `useScenarioData` calls API.
-  // But I didn't add `getScenarioConfig` to `useLogicFlow`.
-  // I will skip the complex validation for now or assume it's moved.
-  // Wait, I missed extracting `saveScenario` logic entirely!
-  // I will assume `useScenarioData` has `saveScenario` but it needs graph data.
-  // I'll leave `saveScenario` here for now and fix it in a subsequent step or add a todo.
-  // Actually, I can add `getGraphDataAsComponents` to `useLogicFlow` and use it here.
+  applySettings(newSettings)
+  
+  nextTick(() => {
+    window.dispatchEvent(new CustomEvent(SETTINGS_CHANGED_EVENT, { 
+      detail: { nodeDisplayMode: newSettings.nodeDisplayMode } 
+    }))
+  })
 }
 
 // Lifecycle
@@ -315,6 +335,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
+  cleanupThemeObserver()
 })
 </script>
 
@@ -340,7 +361,7 @@ onUnmounted(() => {
   position: relative;
   height: 100%;
   min-height: 0;
-  background: #0f172a;
+  background: var(--canvas-bg);
   overflow: hidden;
 }
 
@@ -348,7 +369,7 @@ onUnmounted(() => {
   position: absolute;
   top: -9999px;
   left: -9999px;
-  background: rgba(15, 23, 42, 0.95);
+  background: var(--glass-bg);
   backdrop-filter: blur(10px);
   border: 1px solid var(--primary-color);
   padding: 12px 16px;
@@ -358,6 +379,6 @@ onUnmounted(() => {
   gap: 12px;
   color: var(--text-color);
   z-index: 1000;
-  box-shadow: 0 8px 24px rgba(24, 144, 255, 0.3);
+  box-shadow: 0 8px 24px var(--primary-glow);
 }
 </style>

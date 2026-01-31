@@ -38,6 +38,9 @@ importers:
       '@logicflow/vue-node-registry':
         specifier: ^1.1.9
         version: 1.1.12(@logicflow/core@2.1.11)(vue@3.5.27(typescript@5.9.3))
+      agent-ui-annotation:
+        specifier: ^0.4.1
+        version: 0.4.1(vue@3.5.27(typescript@5.9.3))
       axios:
         specifier: ^1.6.5
         version: 1.13.2
@@ -659,6 +662,23 @@ packages:
 
   '@vueuse/shared@10.11.1':
     resolution: {integrity: sha512-LHpC8711VFZlDaYUXEBbFBCQ7GS3dVU9mjOhhMhXP6txTV4EhYQg/KGnQuvt/sPAtoUKq7VVUnL6mVtFoL42sA==}
+
+  agent-ui-annotation@0.4.1:
+    resolution: {integrity: sha512-eHwSwXBWuqfDErpw+Zgn1C3f2VsOeMQNQgqae3b0og7oq69znFObek3NBrS4eD5XM7pLNmZ2oZ2R+55OXqlT7A==}
+    peerDependencies:
+      react: '>=17.0.0'
+      react-dom: '>=17.0.0'
+      svelte: '>=5.0.0'
+      vue: '>=3.3.0'
+    peerDependenciesMeta:
+      react:
+        optional: true
+      react-dom:
+        optional: true
+      svelte:
+        optional: true
+      vue:
+        optional: true
 
   async-validator@4.2.5:
     resolution: {integrity: sha512-7HhHjtERjqlNbZtqNqy2rckN/SpOOlmDliet+lP7k+eKZEjPk3DgyeU9lIXLdeLz0uBbbVp+9Qdow9wJWgwwfg==}
@@ -1592,6 +1612,10 @@ snapshots:
     transitivePeerDependencies:
       - '@vue/composition-api'
       - vue
+
+  agent-ui-annotation@0.4.1(vue@3.5.27(typescript@5.9.3)):
+    optionalDependencies:
+      vue: 3.5.27(typescript@5.9.3)
 
   async-validator@4.2.5: {}
 

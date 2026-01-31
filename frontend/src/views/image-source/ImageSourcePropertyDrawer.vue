@@ -296,7 +296,7 @@ const pointTypeComputed = computed({
 
 /* Property Drawer */
 .property-drawer :deep(.el-drawer) {
-  background: #0f172a; /* 100% 不透明背景 */
+  background: var(--panel-bg-color);
 }
 
 .property-drawer :deep(.el-drawer__header) {

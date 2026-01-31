@@ -15,6 +15,7 @@
   --border-color: #dcdfe6;
   --primary-color: #409eff;
   --primary-bg: #ecf5ff;
+  --primary-glow: rgba(64, 158, 255, 0.3);
   --header-bg: #ffffff;
   --header-height: 60px;
   --sidebar-width: 300px;
@@ -33,6 +34,36 @@
   --el-fill-color-light: var(--hover-bg);
   --el-input-hover-border-color: var(--primary-color);
   --el-input-focus-border-color: var(--primary-color);
+
+  /* Node colors for light theme */
+  --node-color-data-source: rgba(82, 196, 26, 0.2);
+  --node-color-data: rgba(114, 46, 209, 0.2);
+  --node-color-entity: rgba(24, 144, 255, 0.2);
+  --node-color-output: rgba(250, 140, 22, 0.2);
+  --node-color-flow: rgba(250, 173, 20, 0.2);
+  --node-color-default: rgba(24, 144, 255, 0.12);
+  --node-icon-bg: rgba(64, 158, 255, 0.15);
+  --node-icon-border: rgba(64, 158, 255, 0.25);
+  --node-tag-bg: rgba(0, 0, 0, 0.04);
+
+  /* Status colors for light theme */
+  --success-color: #67c23a;
+  --success-bg: rgba(103, 194, 58, 0.15);
+  --success-border: rgba(103, 194, 58, 0.35);
+  --warning-color: #e6a23c;
+  --warning-bg: rgba(230, 162, 60, 0.15);
+  --warning-border: rgba(230, 162, 60, 0.35);
+  --error-color: #f56c6c;
+  --error-bg: rgba(245, 108, 108, 0.15);
+  --error-border: rgba(245, 108, 108, 0.35);
+
+  /* LogicFlow canvas colors for light theme */
+  --lf-canvas-bg: #f5f7fa;
+  --lf-grid-color: rgba(100, 116, 139, 0.15);
+  --lf-edge-text-fill: #303133;
+  --lf-edge-text-bg: #ffffff;
+  --lf-edge-text-stroke: #dcdfe6;
+  --lf-anchor-line: #facc15;
 
   /* Element Plus overrides for light theme */
   --el-color-primary: var(--primary-color);
@@ -80,9 +111,34 @@
 
   /* Status Colors - Vibrant */
   --success-color: #00ff88;
+  --success-bg: rgba(0, 255, 136, 0.15);
+  --success-border: rgba(0, 255, 136, 0.35);
   --warning-color: #ffb800;
+  --warning-bg: rgba(255, 184, 0, 0.15);
+  --warning-border: rgba(255, 184, 0, 0.35);
   --error-color: #ff3366;
+  --error-bg: rgba(255, 51, 102, 0.15);
+  --error-border: rgba(255, 51, 102, 0.35);
   --info-color: #00d4ff;
+
+  /* Node colors for dark theme */
+  --node-color-data-source: rgba(82, 196, 26, 0.25);
+  --node-color-data: rgba(114, 46, 209, 0.25);
+  --node-color-entity: rgba(24, 144, 255, 0.25);
+  --node-color-output: rgba(250, 140, 22, 0.25);
+  --node-color-flow: rgba(250, 173, 20, 0.25);
+  --node-color-default: rgba(24, 144, 255, 0.15);
+  --node-icon-bg: rgba(0, 212, 255, 0.15);
+  --node-icon-border: rgba(0, 212, 255, 0.25);
+  --node-tag-bg: rgba(255, 255, 255, 0.05);
+
+  /* LogicFlow canvas colors for dark theme */
+  --lf-canvas-bg: #0f172a;
+  --lf-grid-color: rgba(100, 116, 139, 0.5);
+  --lf-edge-text-fill: #e2e8f0;
+  --lf-edge-text-bg: #0f172a;
+  --lf-edge-text-stroke: #334155;
+  --lf-anchor-line: #facc15;
 
   /* Background Variations */
   --primary-bg: rgba(0, 212, 255, 0.1);

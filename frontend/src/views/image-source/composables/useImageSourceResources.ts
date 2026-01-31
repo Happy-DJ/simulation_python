@@ -99,7 +99,12 @@ export function useImageSourceResources() {
   }
 
   const rectCfg = (r: ResourceItem): Record<string, unknown> => {
-    const bgColor = (r.properties?.backgroundColor as string) || '#1E293B'
+    const rootStyles = getComputedStyle(document.documentElement)
+    const primaryColor = rootStyles.getPropertyValue('--primary-color').trim() || '#1890FF'
+    const borderColor = rootStyles.getPropertyValue('--border-color').trim() || '#475569'
+    const cardBg = rootStyles.getPropertyValue('--card-bg').trim() || '#1E293B'
+    
+    const bgColor = (r.properties?.backgroundColor as string) || cardBg
     const bgImageUrl = r.properties?.backgroundImage as string | undefined
     const bgImg = bgImageUrl ? getRunwayBgImage(bgImageUrl) : undefined
     const fillMode = (r.properties?.fillMode as string) || 'stretch'
@@ -110,10 +115,10 @@ export function useImageSourceResources() {
       width: (r.properties.width as number) || 200,
       height: (r.properties.height as number) || 30,
       fill: bgImg ? undefined : bgColor,
-      stroke: selectedRes.value?.id === r.id ? '#1890FF' : '#475569',
+      stroke: selectedRes.value?.id === r.id ? primaryColor : borderColor,
       strokeWidth: selectedRes.value?.id === r.id ? 2 : 1,
       shadowEnabled: selectedRes.value?.id === r.id,
-      shadowColor: '#1890FF',
+      shadowColor: primaryColor,
       shadowBlur: 10,
       draggable: true,
       perfectDrawEnabled: false,
@@ -137,7 +142,9 @@ export function useImageSourceResources() {
   }
 
   const textCfg = (r: ResourceItem): Record<string, unknown> => {
-    const titleColor = (r.properties?.titleColor as string) || '#ccc'
+    const rootStyles = getComputedStyle(document.documentElement)
+    const textColorSecondary = rootStyles.getPropertyValue('--text-color-secondary').trim() || '#ccc'
+    const titleColor = (r.properties?.titleColor as string) || textColorSecondary
     const titlePosition = (r.properties?.titlePosition as string) || 'bottom'
     const width = (r.properties?.width as number) || 200
     const height = (r.properties?.height as number) || 30
@@ -167,6 +174,10 @@ export function useImageSourceResources() {
   }
 
   const dropletCfg = (res: ResourceItem): Record<string, unknown> => {
+    const rootStyles = getComputedStyle(document.documentElement)
+    const primaryColor = rootStyles.getPropertyValue('--primary-color').trim() || '#1890FF'
+    const borderColor = rootStyles.getPropertyValue('--border-color').trim() || '#475569'
+    
     const isSelected = selectedRes.value?.id === res.id
     const scaleVal = ((res.properties?.iconScale as number) ?? 1) * 2
     const fillColor = '#FFFFFF'
@@ -174,19 +185,21 @@ export function useImageSourceResources() {
       data: DROPLET_PATH,
       scale: { x: scaleVal, y: scaleVal },
       fill: fillColor,
-      stroke: isSelected ? '#1890FF' : '#475569',
+      stroke: isSelected ? primaryColor : borderColor,
       strokeWidth: isSelected ? 1 : 0.5,
       offsetX: 12,
       offsetY: 22,
       shadowEnabled: isSelected,
-      shadowColor: '#1890FF',
+      shadowColor: primaryColor,
       shadowBlur: 10,
       opacity: res.id === 'preview' ? 0.6 : 1
     }
   }
 
   const iconCfg = (res: ResourceItem): Record<string, unknown> => {
-    const color = (res.properties?.iconColor as string) ?? '#52C41A'
+    const rootStyles = getComputedStyle(document.documentElement)
+    const successColor = rootStyles.getPropertyValue('--success-color').trim() || '#52C41A'
+    const color = (res.properties?.iconColor as string) ?? successColor
     const img = getIconImage(res.type, color)
     const scaleVal = (res.properties?.iconScale as number) ?? 1
     return {
@@ -202,7 +215,9 @@ export function useImageSourceResources() {
   }
 
   const iconTextCfg = (res: ResourceItem): Record<string, unknown> => {
-    const titleColor = (res.properties?.titleColor as string) || '#ccc'
+    const rootStyles = getComputedStyle(document.documentElement)
+    const textColorSecondary = rootStyles.getPropertyValue('--text-color-secondary').trim() || '#ccc'
+    const titleColor = (res.properties?.titleColor as string) || textColorSecondary
     const titlePosition = (res.properties?.titlePosition as string) || 'bottom'
     const scaleVal = (res.properties?.iconScale as number) ?? 1
 

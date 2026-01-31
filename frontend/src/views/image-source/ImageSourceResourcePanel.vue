@@ -99,7 +99,7 @@ defineEmits<{
   z-index: 101;
   width: 20px;
   height: 60px;
-  background: rgba(15, 23, 42, 0.95);
+  background: var(--glass-bg);
   backdrop-filter: blur(10px);
   border: 1px solid var(--border-color);
   border-left: none;
@@ -120,21 +120,21 @@ defineEmits<{
 
 .panel-toggle-btn:hover {
   color: var(--primary-color);
-  background: rgba(24, 144, 255, 0.1);
+  background: var(--hover-bg);
 }
 
 .panel-content {
   width: 240px;
   max-height: 100%;
   min-height: 0;
-  background: rgba(15, 23, 42, 0.95);
+  background: var(--glass-bg);
   backdrop-filter: blur(10px);
   border: 1px solid var(--border-color);
   border-radius: 8px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 4px 12px var(--shadow-color);
 }
 
 .panel-title {
@@ -184,11 +184,13 @@ defineEmits<{
 .resource-collapse:hover::-webkit-scrollbar-thumb,
 .resource-collapse:focus-within::-webkit-scrollbar-thumb,
 .resource-collapse:active::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.4);
+  background: var(--text-color-secondary);
+  opacity: 0.4;
 }
 
 .resource-collapse::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.5);
+  background: var(--text-color-secondary);
+  opacity: 0.6;
 }
 
 .resource-collapse :deep(.el-collapse-item__header) {

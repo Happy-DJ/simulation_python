@@ -29,7 +29,7 @@
         :model-value="code"
         @update:model-value="$emit('update:code', $event)"
         placeholder="在此输入逻辑代码..."
-        :style="{ height: '500px', fontSize: '14px', backgroundColor: '#282c34' }"
+        :style="{ height: '500px', fontSize: '14px', backgroundColor: 'var(--panel-bg-color)' }"
         :autofocus="true"
         :indent-with-tab="true"
         :tab-size="4"
@@ -137,7 +137,7 @@ const extensions = computed(() => {
 }
 
 .code-editor-wrapper {
-  border: 1px solid #333;
+  border: 1px solid var(--border-color);
   border-radius: 4px;
   overflow: hidden;
 }

@@ -305,7 +305,7 @@ const getUploadUrl = (prop: any) => {
 }
 
 :deep(.property-drawer) {
-  background: #0F172A !important;
+  background: var(--panel-bg-color) !important;
   border-left: 1px solid var(--border-color) !important;
 }
 

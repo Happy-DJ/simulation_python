@@ -82,23 +82,18 @@ defineExpose({
   position: relative;
   height: 100%;
   min-height: 0;
-  background: #0f172a;
+  background: var(--canvas-bg);
   overflow: hidden;
 }
 
 .logicflow-container {
   width: 100%;
   height: 100%;
-  background-color: #0f172a;
+  background-color: var(--canvas-bg);
 }
 
 .logicflow-container :deep(.lf-background) {
-  background-color: #0f172a !important;
-}
-
-.logicflow-container :deep(.lf-grid) {
-  background-image: radial-gradient(circle, rgba(100, 116, 139, 0.5) 1px, transparent 1px) !important;
-  background-size: 20px 20px !important;
+  background-color: var(--lf-canvas-bg);
 }
 
 .canvas-info {
@@ -108,7 +103,7 @@ defineExpose({
   display: flex;
   gap: 16px;
   padding: 6px 12px;
-  background: rgba(15, 23, 42, 0.9);
+  background: var(--glass-bg);
   backdrop-filter: blur(10px);
   border: 1px solid var(--border-color);
   border-radius: 6px;
@@ -123,7 +118,7 @@ defineExpose({
   left: 50%;
   transform: translateX(-50%);
   z-index: 90;
-  background: rgba(15, 23, 42, 0.9);
+  background: var(--glass-bg);
   backdrop-filter: blur(10px);
   border: 1px solid var(--border-color);
   border-radius: 6px;
@@ -152,7 +147,7 @@ defineExpose({
   align-items: center;
   gap: 8px;
   padding: 4px 8px;
-  background: rgba(15, 23, 42, 0.9);
+  background: var(--glass-bg);
   backdrop-filter: blur(10px);
   border: 1px solid var(--border-color);
   border-radius: 6px;

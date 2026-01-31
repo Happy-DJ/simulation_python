@@ -33,11 +33,12 @@
                 v-for="comp in getCategoryComponents(category.key)"
                 :key="comp.id"
                 class="component-card"
+                :style="{ backgroundColor: comp.backgroundColor || undefined }"
                 draggable="true"
                 @dragstart="$emit('dragStart', $event, comp)"
                 @dragend="$emit('dragEnd')"
               >
-                <el-icon class="component-icon">
+                <el-icon class="component-icon" :style="{ color: comp.iconColor || undefined }">
                   <component :is="getIcon(comp.id)" />
                 </el-icon>
                 <span class="component-name">{{ comp.name }}</span>
@@ -111,14 +112,14 @@ const getCategoryComponents = (categoryKey: string) => {
   width: 240px;
   max-height: 100%;
   min-height: 0;
-  background: rgba(15, 23, 42, 0.95);
+  background: var(--glass-bg);
   backdrop-filter: blur(10px);
   border: 1px solid var(--border-color);
   border-radius: 8px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 4px 12px var(--shadow-color);
 }
 
 .panel-title {
@@ -135,7 +136,7 @@ const getCategoryComponents = (categoryKey: string) => {
 .panel-search {
   padding: 8px 12px;
   flex-shrink: 0;
-  border-bottom: 1px solid rgba(71, 85, 105, 0.3);
+  border-bottom: 1px solid var(--border-color);
 }
 
 .library-content {
@@ -169,11 +170,13 @@ const getCategoryComponents = (categoryKey: string) => {
 .library-content:hover::-webkit-scrollbar-thumb,
 .library-content:focus-within::-webkit-scrollbar-thumb,
 .library-content:active::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.4);
+  background: var(--text-color-secondary);
+  opacity: 0.4;
 }
 
 .library-content::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.5);
+  background: var(--text-color-secondary);
+  opacity: 0.6;
 }
 
 .component-collapse {
@@ -184,7 +187,7 @@ const getCategoryComponents = (categoryKey: string) => {
 
 .component-collapse :deep(.el-collapse-item__header) {
   background: transparent;
-  border-bottom: 1px solid rgba(71, 85, 105, 0.3);
+  border-bottom: 1px solid var(--border-color);
   color: var(--text-color-secondary);
   font-size: 12px;
   font-weight: 500;
@@ -223,8 +226,8 @@ const getCategoryComponents = (categoryKey: string) => {
   align-items: center;
   justify-content: center;
   padding: 10px 6px;
-  background: rgba(30, 41, 59, 0.6);
-  border: 1px solid rgba(71, 85, 105, 0.4);
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
   border-radius: 6px;
   cursor: grab;
   transition: all 0.2s ease;
@@ -233,8 +236,8 @@ const getCategoryComponents = (categoryKey: string) => {
 
 .component-card:hover {
   border-color: var(--primary-color);
-  background: rgba(24, 144, 255, 0.1);
-  box-shadow: 0 0 12px rgba(24, 144, 255, 0.2);
+  background: var(--hover-bg);
+  box-shadow: var(--cyber-glow);
   transform: translateY(-1px);
 }
 
@@ -270,7 +273,7 @@ const getCategoryComponents = (categoryKey: string) => {
   z-index: 101;
   width: 20px;
   height: 60px;
-  background: rgba(15, 23, 42, 0.95);
+  background: var(--glass-bg);
   backdrop-filter: blur(10px);
   border: 1px solid var(--border-color);
   border-left: none;
@@ -289,6 +292,6 @@ const getCategoryComponents = (categoryKey: string) => {
 
 .panel-toggle-btn:hover {
   color: var(--primary-color);
-  background: rgba(24, 144, 255, 0.1);
+  background: var(--hover-bg);
 }
 </style>

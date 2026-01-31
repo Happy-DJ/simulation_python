@@ -37,8 +37,8 @@
         <div v-for="comp in filteredList" :key="comp.id" class="component-card">
           <!-- Icon centered and enlarged -->
           <div class="card-icon-section">
-            <div class="icon-wrapper-large" :style="{ backgroundColor: comp.backgroundColor || '#1E293B' }">
-              <el-icon :style="{ color: comp.iconColor || '#fff' }" size="48">
+            <div class="icon-wrapper-large" :style="{ backgroundColor: comp.backgroundColor || 'var(--card-bg)' }">
+              <el-icon :style="{ color: comp.iconColor || 'var(--text-color)' }" size="48">
                 <component :is="getIcon(comp.icon)" />
               </el-icon>
             </div>
@@ -88,7 +88,7 @@
       <el-table-column prop="icon" label="图标" width="80" align="center">
         <template #default="{ row }">
           <div class="icon-wrapper-sm" :style="{ backgroundColor: row.backgroundColor || 'transparent' }">
-             <el-icon :style="{ color: row.iconColor || '#fff' }" size="18">
+             <el-icon :style="{ color: row.iconColor || 'var(--text-color)' }" size="18">
                <component :is="getIcon(row.icon)" />
              </el-icon>
           </div>
@@ -273,11 +273,11 @@ const handleDelete = async (row: ComponentItem) => {
     display: flex;
     flex-direction: column;
     position: relative;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15), 0 2px 4px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 4px 12px var(--shadow-color);
 
     &:hover {
       transform: translateY(-4px);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25), 0 4px 8px rgba(0, 0, 0, 0.15), 0 0 20px rgba(0, 255, 255, 0.1);
+      box-shadow: 0 8px 24px var(--shadow-color), var(--cyber-glow);
       border-color: var(--primary-color);
     }
 
@@ -294,14 +294,14 @@ const handleDelete = async (row: ComponentItem) => {
         display: flex;
         align-items: center;
         justify-content: center;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        box-shadow: 0 4px 16px var(--shadow-color);
         transition: all 0.3s ease;
       }
     }
     
     &:hover .icon-wrapper-large {
       transform: scale(1.05);
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25), 0 0 30px rgba(0, 255, 255, 0.15);
+      box-shadow: 0 6px 20px var(--shadow-color), var(--cyber-glow);
     }
 
     .card-info-section {
@@ -369,7 +369,7 @@ const handleDelete = async (row: ComponentItem) => {
   }
 
   .category-tag {
-    border-color: rgba(82, 196, 26, 0.45);
+    border-color: var(--success-border);
   }
 
   .empty-state {
@@ -386,15 +386,15 @@ const handleDelete = async (row: ComponentItem) => {
     background: transparent;
     
     // Override Element Plus table variables for dark theme compatibility
-    --el-table-header-bg-color: rgba(30, 41, 59, 0.8);
+    --el-table-header-bg-color: var(--card-bg);
     --el-table-tr-bg-color: transparent;
     --el-table-border-color: var(--el-border-color-lighter);
-    --el-table-row-hover-bg-color: rgba(0, 255, 255, 0.08);
+    --el-table-row-hover-bg-color: var(--hover-bg);
     
     // Header styling
     :deep(.el-table__header-wrapper) {
       th {
-        background: rgba(30, 41, 59, 0.8) !important;
+        background: var(--card-bg) !important;
         color: var(--text-color) !important;
         font-weight: 600;
         border-bottom: 1px solid var(--el-border-color-lighter) !important;
@@ -409,22 +409,22 @@ const handleDelete = async (row: ComponentItem) => {
         td {
           background: transparent !important;
           color: var(--text-color) !important;
-          border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+          border-bottom: 1px solid var(--border-color);
         }
         
         // Zebra stripe - use subtle dark variation instead of white
         &.el-table__row--striped td {
-          background: rgba(30, 41, 59, 0.4) !important;
+          background: var(--el-fill-color-lighter) !important;
         }
         
         // Hover - use cyan glow instead of white
         &:hover td {
-          background: rgba(0, 255, 255, 0.08) !important;
+          background: var(--hover-bg) !important;
         }
         
         // Striped row hover
         &.el-table__row--striped:hover td {
-          background: rgba(0, 255, 255, 0.12) !important;
+          background: var(--active-bg) !important;
         }
       }
     }
@@ -443,7 +443,7 @@ const handleDelete = async (row: ComponentItem) => {
       align-items: center;
       justify-content: center;
       margin: 0 auto;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+      box-shadow: 0 2px 6px var(--shadow-color);
     }
     
     .name-text {

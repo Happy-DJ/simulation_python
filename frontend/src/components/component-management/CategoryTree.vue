@@ -143,7 +143,7 @@ const form = reactive({
   name: '',
   code: '',
   icon: 'Folder',
-  iconColor: '#00ffff'
+  iconColor: 'var(--primary-color)'
 })
 
 // Dynamic Icon Resolver
@@ -211,7 +211,7 @@ const resetForm = () => {
   form.name = ''
   form.code = ''
   form.icon = 'Folder'
-  form.iconColor = '#00ffff'
+  form.iconColor = 'var(--primary-color)'
 }
 
 const handleSubmit = async () => {
@@ -464,8 +464,8 @@ const handleDrop = async (draggingNode: any, dropNode: any, dropType: string, ev
       .count-tag {
         flex-shrink: 0;
         margin-left: 4px;
-        background: rgba(0, 255, 255, 0.15);
-        border-color: rgba(0, 255, 255, 0.3);
+        background: var(--primary-bg);
+        border-color: var(--primary-color);
         color: var(--primary-color);
         font-size: 11px;
         padding: 0 6px;
@@ -486,7 +486,7 @@ const handleDrop = async (draggingNode: any, dropNode: any, dropType: string, ev
         &.add-btn {
           color: var(--el-color-success);
           &:hover {
-            background: rgba(103, 194, 58, 0.15);
+            background: var(--success-bg);
             color: var(--el-color-success-light-3);
           }
         }
@@ -494,7 +494,7 @@ const handleDrop = async (draggingNode: any, dropNode: any, dropType: string, ev
         &.edit-btn {
           color: var(--el-color-primary);
           &:hover {
-            background: rgba(64, 158, 255, 0.15);
+            background: var(--primary-bg);
             color: var(--el-color-primary-light-3);
           }
         }
@@ -502,7 +502,7 @@ const handleDrop = async (draggingNode: any, dropNode: any, dropType: string, ev
         &.delete-btn {
           color: var(--el-color-danger);
           &:hover {
-            background: rgba(245, 108, 108, 0.15);
+            background: var(--error-bg);
             color: var(--el-color-danger-light-3);
           }
         }
@@ -548,10 +548,10 @@ const handleDrop = async (draggingNode: any, dropNode: any, dropType: string, ev
       }
 
       &.active {
-        background: rgba(0, 255, 255, 0.15);
+        background: var(--primary-bg);
         border-color: var(--primary-color);
         color: var(--primary-color);
-        box-shadow: 0 0 12px rgba(0, 255, 255, 0.5), 0 0 24px rgba(0, 255, 255, 0.3);
+        box-shadow: var(--cyber-glow);
         transform: scale(1.1);
       }
     }

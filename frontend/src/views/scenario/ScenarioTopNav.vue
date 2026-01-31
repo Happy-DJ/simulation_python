@@ -62,12 +62,16 @@
       <el-button type="primary" @click="$emit('goNext')">
         <el-icon><VideoPlay /></el-icon> 下一步
       </el-button>
+      <el-divider direction="vertical" />
+      <el-button text class="settings-btn" @click="$emit('openSettings')">
+        <el-icon :size="18"><Setting /></el-icon>
+      </el-button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ArrowLeft, Plus, Check, Document, VideoPlay } from '@element-plus/icons-vue'
+import { ArrowLeft, Plus, Check, Document, VideoPlay, Setting } from '@element-plus/icons-vue'
 
 defineProps<{
   currentScenarioId: string
@@ -81,6 +85,7 @@ defineEmits<{
   (e: 'saveScenario'): void
   (e: 'goPrev'): void
   (e: 'goNext'): void
+  (e: 'openSettings'): void
 }>()
 </script>
 
@@ -205,5 +210,14 @@ defineEmits<{
   width: 40px;
   height: 2px;
   background: var(--border-color);
+}
+
+.settings-btn {
+  padding: 8px;
+  color: var(--text-color-secondary);
+  
+  &:hover {
+    color: var(--primary-color);
+  }
 }
 </style>

@@ -53,9 +53,12 @@ export function useImageSourcePaths(
    */
   const pathLineCfg = (path: PathItem) => {
     const isSelected = selectedPathId.value === path.id
+    const rootStyles = getComputedStyle(document.documentElement)
+    const primaryColor = rootStyles.getPropertyValue('--primary-color').trim() || '#1890FF'
+    
     return {
       points: flattenPathPoints(path.points),
-      stroke: isSelected ? '#1890FF' : 'rgba(24, 144, 255, 0.5)',
+      stroke: isSelected ? primaryColor : `${primaryColor}80`,
       strokeWidth: path.width || 2,
       dash: isSelected ? [] : [8, 6],
       bezier: true,
@@ -63,7 +66,7 @@ export function useImageSourcePaths(
       lineJoin: 'round' as const,
       hitStrokeWidth: 16,
       shadowEnabled: isSelected,
-      shadowColor: '#1890FF',
+      shadowColor: primaryColor,
       shadowBlur: isSelected ? 10 : 0,
       shadowOpacity: 0.4,
       perfectDrawEnabled: false,
@@ -75,7 +78,6 @@ export function useImageSourcePaths(
    * Build preview line config for path drawing mode.
    */
   const previewLineConfig = computed(() => {
-    // Only show preview when in path drawing mode with at least one point
     if (
       drawMode.value !== 'path' ||
       !selectedPath.value ||
@@ -87,10 +89,12 @@ export function useImageSourcePaths(
 
     const lastPoint = selectedPath.value.points[selectedPath.value.points.length - 1]
     const mousePos = lastPointer.value
+    const rootStyles = getComputedStyle(document.documentElement)
+    const primaryColor = rootStyles.getPropertyValue('--primary-color').trim() || '#1890FF'
 
     return {
       points: [lastPoint.x, lastPoint.y, mousePos.x, mousePos.y],
-      stroke: 'rgba(24, 144, 255, 0.4)',
+      stroke: `${primaryColor}66`,
       strokeWidth: selectedPath.value.width || 2,
       dash: [6, 4],
       lineCap: 'round' as const,
@@ -106,15 +110,20 @@ export function useImageSourcePaths(
   const pointCfg = (point: PathPoint, index: number) => {
     const isSelected = selectedPointIndex.value === index
     const isHover = hoveringPointIndex.value === index
+    const rootStyles = getComputedStyle(document.documentElement)
+    const primaryColor = rootStyles.getPropertyValue('--primary-color').trim() || '#1890FF'
+    const warningColor = rootStyles.getPropertyValue('--warning-color').trim() || '#F97316'
+    const panelBg = rootStyles.getPropertyValue('--panel-bg-color').trim() || '#0F172A'
+    
     return {
       x: point.x,
       y: point.y,
       radius: isSelected ? 7 : 5,
-      fill: '#0F172A',
-      stroke: isSelected ? '#F97316' : '#1890FF',
+      fill: panelBg,
+      stroke: isSelected ? warningColor : primaryColor,
       strokeWidth: 2,
       shadowEnabled: isHover || isSelected,
-      shadowColor: isSelected ? '#F97316' : '#1890FF',
+      shadowColor: isSelected ? warningColor : primaryColor,
       shadowBlur: isHover || isSelected ? 10 : 0,
       draggable: true,
       perfectDrawEnabled: false
@@ -124,27 +133,39 @@ export function useImageSourcePaths(
   /**
    * Build Konva Line config for control point handle line.
    */
-  const handleLineCfg = (anchor: { x: number; y: number }, cp: { x: number; y: number }) => ({
-    points: [anchor.x, anchor.y, cp.x, cp.y],
-    stroke: '#F97316',
-    strokeWidth: 1,
-    dash: [4, 4],
-    listening: false
-  })
+  const handleLineCfg = (anchor: { x: number; y: number }, cp: { x: number; y: number }) => {
+    const rootStyles = getComputedStyle(document.documentElement)
+    const warningColor = rootStyles.getPropertyValue('--warning-color').trim() || '#F97316'
+    
+    return {
+      points: [anchor.x, anchor.y, cp.x, cp.y],
+      stroke: warningColor,
+      strokeWidth: 1,
+      dash: [4, 4],
+      perfectDrawEnabled: false,
+      listening: false
+    }
+  }
 
   /**
    * Build Konva Circle config for control point handle dot.
    */
-  const handleDotCfg = (cp: { x: number; y: number }) => ({
-    x: cp.x,
-    y: cp.y,
-    radius: 4,
-    fill: '#ffffff',
-    stroke: '#F97316',
-    strokeWidth: 1,
-    draggable: true,
-    hitStrokeWidth: 10
-  })
+  const handleDotCfg = (cp: { x: number; y: number }) => {
+    const rootStyles = getComputedStyle(document.documentElement)
+    const warningColor = rootStyles.getPropertyValue('--warning-color').trim() || '#F97316'
+    
+    return {
+      x: cp.x,
+      y: cp.y,
+      radius: 4,
+      fill: '#ffffff',
+      stroke: warningColor,
+      strokeWidth: 1,
+      draggable: true,
+      hitStrokeWidth: 10,
+      perfectDrawEnabled: false
+    }
+  }
 
   // ============ Path Editing (Alt+click insert) ============
 

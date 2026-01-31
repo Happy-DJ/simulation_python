@@ -7,27 +7,61 @@ import { useScenarioStore } from '@/stores/scenario'
 import { buildConditionAnchorOffsets, buildConditionAnchorsFromOffsets, getConditionOutputPorts, useScenarioConditions } from './useScenarioConditions'
 import { normalizeHooks, normalizeComponentRefs, sanitizeGraphData } from './utils'
 
-// LogicFlow custom types
 interface LfClientPosition {
   x: number
   y: number
 }
 
-// Custom Node Model
+const STORAGE_KEY = 'scenario-settings'
+
+// Custom event name for settings changes (same-tab communication)
+export const SETTINGS_CHANGED_EVENT = 'scenario-settings-changed'
+
+const getDisplayMode = (): 'card' | 'icon' => {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY)
+    if (stored) {
+      const parsed = JSON.parse(stored)
+      return parsed.nodeDisplayMode || 'card'
+    }
+  } catch {
+  }
+  return 'card'
+}
+
+const getMinDimensions = () => {
+  const mode = getDisplayMode()
+  if (mode === 'icon') {
+    return { minWidth: 80, minHeight: 80 }
+  }
+  return { minWidth: 220, minHeight: 100 }
+}
+
 class CustomNodeModel extends VueNodeModel {
   initNodeData(data: any) {
     super.initNodeData(data)
     if (!Number.isFinite(this.x)) this.x = 200
     if (!Number.isFinite(this.y)) this.y = 200
+    
+    const { minWidth, minHeight } = getMinDimensions()
     const propWidth = Number((this.properties as Record<string, any>)?.width)
     const propHeight = Number((this.properties as Record<string, any>)?.height)
-    if (Number.isFinite(propWidth) && propWidth > 0) this.width = Math.max(220, propWidth)
-    if (Number.isFinite(propHeight) && propHeight > 0) this.height = Math.max(100, propHeight)
-    if (!this.width) this.width = 220
-    if (!this.height) this.height = 100
+    
+    if (Number.isFinite(propWidth) && propWidth > 0) {
+      this.width = propWidth
+    } else {
+      this.width = minWidth
+    }
+    
+    if (Number.isFinite(propHeight) && propHeight > 0) {
+      this.height = propHeight
+    } else {
+      this.height = minHeight
+    }
+    
     if ((this.type as string) === 'condition_judgment') {
-      this.width = Math.max(220, this.width)
-      this.height = Math.max(100, this.height)
+      this.width = Math.max(minWidth, this.width)
+      this.height = Math.max(minHeight, this.height)
     }
   }
 
@@ -45,32 +79,58 @@ class CustomNodeModel extends VueNodeModel {
     super.setAttributes()
     if (!Number.isFinite(this.x)) this.x = 200
     if (!Number.isFinite(this.y)) this.y = 200
+    
+    const { minWidth, minHeight } = getMinDimensions()
     const propWidth = Number((this.properties as Record<string, any>)?.width)
     const propHeight = Number((this.properties as Record<string, any>)?.height)
-    if (Number.isFinite(propWidth) && propWidth > 0) this.width = Math.max(220, propWidth)
-    if (Number.isFinite(propHeight) && propHeight > 0) this.height = Math.max(100, propHeight)
+    
+    if (Number.isFinite(propWidth) && propWidth > 0) {
+      this.width = propWidth
+    } else {
+      this.width = minWidth
+    }
+    
+    if (Number.isFinite(propHeight) && propHeight > 0) {
+      this.height = propHeight
+    } else {
+      this.height = minHeight
+    }
+    
     if ((this.type as string) === 'condition_judgment') {
-      const fixedWidth = Number.isFinite(propWidth) && propWidth > 0 ? Math.max(220, propWidth) : Math.max(220, this.width)
-      const fixedHeight = Number.isFinite(propHeight) && propHeight > 0 ? Math.max(100, propHeight) : Math.max(100, this.height)
-      this.width = fixedWidth
-      this.height = fixedHeight
+      this.width = Math.max(minWidth, this.width)
+      this.height = Math.max(minHeight, this.height)
       const offsets = buildConditionAnchorOffsets(this.properties as Record<string, any>, this.width, this.height)
       this.anchorsOffset = offsets
     }
   }
 }
 
-// Custom Edge Model
+const getEdgeStrokeWidth = (): number => {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY)
+    if (stored) {
+      const parsed = JSON.parse(stored)
+      return parsed.logicFlow?.edge?.strokeWidth || 2
+    }
+  } catch {
+  }
+  return 2
+}
+
 class GlowEdgeModel extends PolylineEdgeModel {
   initEdgeData(data: any) {
     super.initEdgeData(data)
-    this.offset = 20
+    // Dynamic offset based on display mode: smaller for icon mode (80x80 nodes)
+    const mode = getDisplayMode()
+    this.offset = mode === 'icon' ? 6 : 20
   }
 
   getEdgeStyle() {
     const style = super.getEdgeStyle()
-    style.stroke = '#409eff'
-    style.strokeWidth = 2
+    const rootStyles = getComputedStyle(document.documentElement)
+    const primaryColor = rootStyles.getPropertyValue('--primary-color').trim()
+    style.stroke = primaryColor || '#409eff'
+    style.strokeWidth = getEdgeStrokeWidth()
     return style
   }
 }
@@ -97,6 +157,8 @@ export const useLogicFlow = (
   const TeleportContainer = getTeleport()
   
   const { lastConditionOutputs } = useScenarioConditions()
+  
+  let themeObserver: MutationObserver | null = null
 
   const cachedFlowData = reactive<{
     initFlow: { nodes: any[]; edges: any[] } | null
@@ -135,6 +197,16 @@ export const useLogicFlow = (
 
   const initLogicFlow = () => {
     if (!lfContainer.value) return
+    
+    // Get CSS variables from root
+    const rootStyles = getComputedStyle(document.documentElement)
+    const lfCanvasBg = rootStyles.getPropertyValue('--lf-canvas-bg').trim()
+    const lfGridColor = rootStyles.getPropertyValue('--lf-grid-color').trim()
+    const lfEdgeTextFill = rootStyles.getPropertyValue('--lf-edge-text-fill').trim()
+    const lfEdgeTextBg = rootStyles.getPropertyValue('--lf-edge-text-bg').trim()
+    const lfEdgeTextStroke = rootStyles.getPropertyValue('--lf-edge-text-stroke').trim()
+    const lfAnchorLine = rootStyles.getPropertyValue('--lf-anchor-line').trim()
+    
     const lf = new LogicFlow({
       container: lfContainer.value,
       grid: {
@@ -142,24 +214,24 @@ export const useLogicFlow = (
         visible: true,
         type: 'dot',
         config: {
-          color: 'rgba(100, 116, 139, 0.5)',
+          color: lfGridColor || 'rgba(100, 116, 139, 0.5)',
           thickness: 2
         }
       },
       background: {
-        backgroundColor: '#0f172a'
+        backgroundColor: lfCanvasBg || '#0f172a'
       },
       edgeType: 'glow-edge'
     })
 
     const theme: any = {
-      fill: '#e2e8f0',
+      fill: lfEdgeTextFill || '#e2e8f0',
       fontSize: 12,
       fontWeight: 500,
       textWidth: 100, // Explicit width for TS
       background: {
-        fill: '#0f172a',
-        stroke: '#334155',
+        fill: lfEdgeTextBg || '#0f172a',
+        stroke: lfEdgeTextStroke || '#334155',
         radius: 4,
         height: 18
       }
@@ -167,7 +239,7 @@ export const useLogicFlow = (
 
     lf.setTheme({
       anchorLine: {
-        stroke: '#facc15',
+        stroke: lfAnchorLine || '#facc15',
         strokeWidth: 2,
         strokeDasharray: '6,4'
       },
@@ -215,6 +287,110 @@ export const useLogicFlow = (
     lf.clearData()
     lfInstance.value = lf
     registerComponentNodes()
+    
+    setupThemeObserver()
+  }
+
+  const updateCanvasTheme = () => {
+    if (!lfInstance.value || !lfContainer.value) return
+    const lf = lfInstance.value
+    
+    requestAnimationFrame(() => {
+      const rootStyles = getComputedStyle(document.documentElement)
+      const lfCanvasBg = rootStyles.getPropertyValue('--lf-canvas-bg').trim()
+      const lfGridColor = rootStyles.getPropertyValue('--lf-grid-color').trim()
+      const lfEdgeTextFill = rootStyles.getPropertyValue('--lf-edge-text-fill').trim()
+      const lfEdgeTextBg = rootStyles.getPropertyValue('--lf-edge-text-bg').trim()
+      const lfEdgeTextStroke = rootStyles.getPropertyValue('--lf-edge-text-stroke').trim()
+      const lfAnchorLine = rootStyles.getPropertyValue('--lf-anchor-line').trim()
+      const primaryColor = rootStyles.getPropertyValue('--primary-color').trim()
+      
+      const bgElement = lfContainer.value?.querySelector('.lf-background') as HTMLElement
+      if (bgElement) {
+        bgElement.style.backgroundColor = lfCanvasBg || '#0f172a'
+      }
+      
+      const gridElement = lfContainer.value?.querySelector('.lf-grid') as HTMLElement
+      if (gridElement) {
+        const gridOptions = lf.graphModel.gridOptions
+        const gridSize = gridOptions?.size || 20
+        const gridType = gridOptions?.type || 'dot'
+        const gridVisible = gridOptions?.visible !== false
+        
+        if (!gridVisible) {
+          gridElement.style.backgroundImage = 'none'
+        } else if (gridType === 'mesh') {
+          gridElement.style.backgroundImage = `
+            linear-gradient(${lfGridColor} 1px, transparent 1px),
+            linear-gradient(90deg, ${lfGridColor} 1px, transparent 1px)
+          `
+          gridElement.style.backgroundSize = `${gridSize}px ${gridSize}px`
+        } else {
+          gridElement.style.backgroundImage = `radial-gradient(circle, ${lfGridColor} 1px, transparent 1px)`
+          gridElement.style.backgroundSize = `${gridSize}px ${gridSize}px`
+        }
+      }
+      
+      const gridConfig = lf.graphModel.gridOptions?.config || {}
+      gridConfig.color = lfGridColor || 'rgba(100, 116, 139, 0.5)'
+      if (lf.graphModel.gridOptions) {
+        lf.graphModel.gridOptions.config = gridConfig
+      }
+      
+      const theme: any = {
+        fill: lfEdgeTextFill || '#e2e8f0',
+        fontSize: 12,
+        fontWeight: 500,
+        textWidth: 100,
+        background: {
+          fill: lfEdgeTextBg || '#0f172a',
+          stroke: lfEdgeTextStroke || '#334155',
+          radius: 4,
+          height: 18
+        }
+      }
+      
+      lf.setTheme({
+        anchorLine: {
+          stroke: lfAnchorLine || '#facc15',
+          strokeWidth: 2,
+          strokeDasharray: '6,4'
+        },
+        edgeText: theme,
+        polyline: {
+          stroke: primaryColor || '#409eff'
+        }
+      })
+      
+      refreshCanvas()
+    })
+  }
+
+  const setupThemeObserver = () => {
+    if (themeObserver) {
+      themeObserver.disconnect()
+    }
+    
+    themeObserver = new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        if (mutation.type === 'attributes' && mutation.attributeName === 'class') {
+          updateCanvasTheme()
+          break
+        }
+      }
+    })
+    
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class']
+    })
+  }
+
+  const cleanupThemeObserver = () => {
+    if (themeObserver) {
+      themeObserver.disconnect()
+      themeObserver = null
+    }
   }
 
   const convertComponentsToLfData = (components: any[]) => {
@@ -282,7 +458,6 @@ export const useLogicFlow = (
   const switchFlowMode = (mode: 'init' | 'sim') => {
     if (mode === flowMode.value || !lfInstance.value) return
 
-    // Save current flow
     const currentData = lfInstance.value.getGraphData() as any
     if (flowMode.value === 'init') {
       cachedFlowData.initFlow = {
@@ -309,6 +484,118 @@ export const useLogicFlow = (
     options.onSelectionClear?.()
   }
 
+  const refreshCanvas = () => {
+    if (!lfInstance.value) return
+    const currentData = lfInstance.value.getGraphData() as any
+    if (currentData) {
+      lfInstance.value.render(sanitizeGraphData(currentData))
+    }
+  }
+
+  const applySettings = (settings: {
+    nodeDisplayMode?: 'card' | 'icon'
+    logicFlow: {
+      grid: { size: number; visible: boolean; type: 'dot' | 'mesh' }
+      edge: { strokeWidth: number }
+    }
+  }) => {
+    if (!lfInstance.value || !lfContainer.value) return
+    const lf = lfInstance.value
+
+    const rootStyles = getComputedStyle(document.documentElement)
+    const primaryColor = rootStyles.getPropertyValue('--primary-color').trim()
+    const lfGridColor = rootStyles.getPropertyValue('--lf-grid-color').trim()
+
+    lf.graphModel.gridSize = settings.logicFlow.grid.size
+
+    const gridOptions = lf.graphModel.gridOptions || {}
+    gridOptions.visible = settings.logicFlow.grid.visible
+    gridOptions.type = settings.logicFlow.grid.type
+    gridOptions.size = settings.logicFlow.grid.size
+    if (!gridOptions.config) {
+      gridOptions.config = {}
+    }
+    gridOptions.config.color = lfGridColor || 'rgba(100, 116, 139, 0.5)'
+    lf.graphModel.gridOptions = gridOptions
+
+    const gridElement = lfContainer.value.querySelector('.lf-grid') as HTMLElement
+    if (gridElement) {
+      const gridSize = settings.logicFlow.grid.size
+      const gridColor = lfGridColor || 'rgba(100, 116, 139, 0.5)'
+      
+      if (!settings.logicFlow.grid.visible) {
+        gridElement.style.backgroundImage = 'none'
+      } else if (settings.logicFlow.grid.type === 'mesh') {
+        gridElement.style.backgroundImage = `
+          linear-gradient(${gridColor} 1px, transparent 1px),
+          linear-gradient(90deg, ${gridColor} 1px, transparent 1px)
+        `
+        gridElement.style.backgroundSize = `${gridSize}px ${gridSize}px`
+      } else {
+        gridElement.style.backgroundImage = `radial-gradient(circle, ${gridColor} 1px, transparent 1px)`
+        gridElement.style.backgroundSize = `${gridSize}px ${gridSize}px`
+      }
+    }
+
+    lf.setTheme({
+      polyline: {
+        stroke: primaryColor || '#409eff',
+        strokeWidth: settings.logicFlow.edge.strokeWidth
+      }
+    })
+
+    if (settings.nodeDisplayMode) {
+      const { minWidth, minHeight } = settings.nodeDisplayMode === 'icon' 
+        ? { minWidth: 80, minHeight: 80 } 
+        : { minWidth: 220, minHeight: 100 }
+      
+      const newOffset = settings.nodeDisplayMode === 'icon' ? 6 : 20
+      
+      const graphData = lf.getGraphData() as any
+      
+      if (graphData.nodes) {
+        graphData.nodes.forEach((node: any) => {
+          if (!node.properties) node.properties = {}
+          node.properties.width = minWidth
+          node.properties.height = minHeight
+        })
+      }
+      
+      lf.render(sanitizeGraphData(graphData))
+      
+      const edges = lf.graphModel.edges
+      edges.forEach((edgeModel: any) => {
+        if (edgeModel.offset !== undefined) {
+          edgeModel.offset = newOffset
+        }
+        
+        const sourceNode = lf.graphModel.getNodeModelById(edgeModel.sourceNodeId)
+        const targetNode = lf.graphModel.getNodeModelById(edgeModel.targetNodeId)
+        
+        if (sourceNode && targetNode) {
+          const sourceAnchors = sourceNode.anchors || []
+          const targetAnchors = targetNode.anchors || []
+          
+          const sourceAnchor = sourceAnchors.find((a: any) => a.id === edgeModel.sourceAnchorId) 
+            || sourceAnchors.find((a: any) => a.type === 'right')
+            || sourceAnchors[sourceAnchors.length - 1]
+          const targetAnchor = targetAnchors.find((a: any) => a.id === edgeModel.targetAnchorId)
+            || targetAnchors.find((a: any) => a.type === 'left')
+            || targetAnchors[0]
+          
+          if (sourceAnchor && typeof edgeModel.updateStartPoint === 'function') {
+            edgeModel.updateStartPoint({ x: sourceAnchor.x, y: sourceAnchor.y })
+          }
+          if (targetAnchor && typeof edgeModel.updateEndPoint === 'function') {
+            edgeModel.updateEndPoint({ x: targetAnchor.x, y: targetAnchor.y })
+          }
+        }
+      })
+    } else {
+      lf.resize()
+    }
+  }
+
   return {
     lfContainer,
     lfInstance,
@@ -324,6 +611,10 @@ export const useLogicFlow = (
     switchFlowMode,
     zoom,
     resetZoom,
-    sanitizeGraphData // Export if needed elsewhere
+    refreshCanvas,
+    applySettings,
+    sanitizeGraphData,
+    cleanupThemeObserver,
+    updateCanvasTheme
   }
 }
