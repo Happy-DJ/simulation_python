@@ -62,7 +62,15 @@ export const useScenarioDnd = (
       type: payload.type,
       hooks: createDefaultHooks()
     }
-    
+
+    const compDef = components.value.find((c) => c.id === payload.type)
+    if (compDef) {
+      if (compDef.iconColor) properties.iconColor = compDef.iconColor
+      if (compDef.backgroundColor) properties.backgroundColor = compDef.backgroundColor
+      if (compDef.titleColor) properties.titleColor = compDef.titleColor
+      if (compDef.titlePosition) properties.titlePosition = compDef.titlePosition
+    }
+
     if (payload.type === 'condition_judgment') {
       properties.conditions = [
         {

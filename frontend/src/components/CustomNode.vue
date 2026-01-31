@@ -1,11 +1,34 @@
 <template>
   <div ref="rootRef" class="custom-node" :class="nodeClasses">
     <template v-if="isIconMode">
-      <div class="icon-mode-container" :style="iconModeContainerStyle">
+      <div 
+        class="icon-mode-container" 
+        :class="iconModeLayoutClass"
+        :style="iconModeContainerStyle"
+      >
+        <!-- Title at top when titlePosition is 'top' -->
+        <div 
+          v-if="titlePosition === 'top'" 
+          class="icon-label icon-label--top" 
+          :style="iconLabelStyle"
+        >
+          {{ properties.name || typeLabel }}
+        </div>
+        
+        <!-- Icon - always centered and prominent -->
         <div class="icon-wrapper" :style="iconWrapperStyle">
           <component :is="iconComponent" />
         </div>
-        <div class="icon-label">{{ properties.name || typeLabel }}</div>
+        
+        <!-- Title at center/bottom -->
+        <div 
+          v-if="titlePosition !== 'top'" 
+          class="icon-label" 
+          :class="{ 'icon-label--bottom': titlePosition === 'bottom' }"
+          :style="iconLabelStyle"
+        >
+          {{ properties.name || typeLabel }}
+        </div>
       </div>
       <div class="node-ports">
         <template v-if="type === 'condition_judgment'">
@@ -73,6 +96,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Collection, Document, Ship, Location, Connection, Delete, DataLine, TrendCharts, Setting, Refresh, Monitor } from "@element-plus/icons-vue"
 import { Split } from "lucide-vue-next"
+import { useScenarioStore } from '@/stores/scenario'
 
 const STORAGE_KEY = 'scenario-settings'
 const SETTINGS_CHANGED_EVENT = 'scenario-settings-changed'
@@ -82,9 +106,16 @@ const props = defineProps<{
   graph: any
 }>()
 
+const scenarioStore = useScenarioStore()
+
 const properties = computed(() => props.node?.properties || {})
 const type = computed(() => props.node?.type || '')
 const isSelected = computed(() => !!props.node?.isSelected)
+
+// Look up component definition from store for color fallbacks
+const componentDef = computed(() => {
+  return scenarioStore.components.find((c) => c.id === type.value || c.code === type.value)
+})
 
 const displayMode = ref<'card' | 'icon'>('card')
 
@@ -191,12 +222,43 @@ const headerColor = computed(() => categoryColors[type.value] || categoryColors.
 const typeLabel = computed(() => typeLabels[type.value] || type.value)
 const isConnected = computed(() => properties.value?.connected === true)
 
-const iconModeContainerStyle = computed(() => ({
-  background: properties.value?.backgroundColor || headerColor.value
+// Title position from component properties (default: 'center')
+const titlePosition = computed(() => {
+  const pos = properties.value?.titlePosition || componentDef.value?.titlePosition
+  if (pos === 'top' || pos === 'bottom') return pos
+  return 'center'
+})
+
+// Layout class based on title position
+const iconModeLayoutClass = computed(() => ({
+  'layout-top': titlePosition.value === 'top',
+  'layout-center': titlePosition.value === 'center',
+  'layout-bottom': titlePosition.value === 'bottom'
 }))
 
+const iconModeContainerStyle = computed(() => {
+  const bgColor = properties.value?.backgroundColor || componentDef.value?.backgroundColor
+  const iconColor = properties.value?.iconColor || componentDef.value?.iconColor || headerColor.value
+  if (bgColor) {
+    return {
+      background: bgColor,
+      '--node-glow-color': iconColor || 'var(--primary-color)'
+    }
+  }
+  return {
+    background: 'var(--panel-bg-color)',
+    borderColor: iconColor,
+    '--node-glow-color': iconColor || 'var(--primary-color)'
+  }
+})
+
 const iconWrapperStyle = computed(() => ({
-  color: properties.value?.iconColor || 'var(--primary-color)'
+  color: properties.value?.iconColor || componentDef.value?.iconColor || headerColor.value || 'var(--primary-color)'
+}))
+
+// Label style with titleColor
+const iconLabelStyle = computed(() => ({
+  color: properties.value?.titleColor || componentDef.value?.titleColor || 'var(--text-color)'
 }))
 
 const conditionCount = computed(() => {
@@ -349,7 +411,11 @@ onUnmounted(() => {
 
 .custom-node.card-mode:hover {
   border-color: var(--primary-color);
-  background: var(--hover-bg);
+  background: var(--card-bg);
+  box-shadow:
+    0 0 0 1px var(--primary-color),
+    0 0 12px color-mix(in srgb, var(--primary-color) 40%, transparent),
+    0 4px 16px var(--shadow-color);
 }
 
 .icon-mode-container {
@@ -359,22 +425,44 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
-  padding: 8px;
-  gap: 4px;
+  border-radius: 14px;
+  padding: 6px;
+  gap: 2px;
   border: 2px solid var(--border-color);
   background: var(--panel-bg-color);
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  --node-glow-color: var(--primary-color);
+}
+
+/* Layout variations based on titlePosition */
+.icon-mode-container.layout-top {
+  justify-content: flex-start;
+  padding-top: 6px;
+}
+
+.icon-mode-container.layout-center {
+  justify-content: center;
+}
+
+.icon-mode-container.layout-bottom {
+  justify-content: space-between;
+  padding-bottom: 4px;
 }
 
 .custom-node.icon-mode:hover .icon-mode-container {
-  border-color: var(--primary-color);
-  box-shadow: 0 0 12px var(--primary-glow);
+  border-color: var(--node-glow-color);
+  box-shadow: 
+    0 0 0 1px var(--node-glow-color),
+    0 0 12px color-mix(in srgb, var(--node-glow-color) 50%, transparent),
+    0 0 24px color-mix(in srgb, var(--node-glow-color) 25%, transparent);
 }
 
 .custom-node.icon-mode.is-selected .icon-mode-container {
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 2px var(--primary-glow);
+  border-color: var(--node-glow-color);
+  box-shadow: 
+    0 0 0 2px var(--node-glow-color),
+    0 0 16px color-mix(in srgb, var(--node-glow-color) 60%, transparent),
+    0 0 32px color-mix(in srgb, var(--node-glow-color) 30%, transparent);
 }
 
 .icon-wrapper {
@@ -384,15 +472,20 @@ onUnmounted(() => {
   width: 44px;
   height: 44px;
   border-radius: 10px;
-  background: var(--node-icon-bg);
-  border: 1px solid var(--node-icon-border);
+  background: transparent;
   color: var(--primary-color);
-  font-size: 24px;
+  flex-shrink: 0;
 }
 
+.icon-wrapper :deep(svg) {
+  width: 36px;
+  height: 36px;
+}
+
+/* Label styles */
 .icon-label {
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--text-color);
   text-align: center;
   white-space: nowrap;
@@ -400,6 +493,15 @@ onUnmounted(() => {
   text-overflow: ellipsis;
   max-width: 100%;
   line-height: 1.2;
+  padding: 0 2px;
+}
+
+.icon-label--top {
+  margin-bottom: 2px;
+}
+
+.icon-label--bottom {
+  margin-top: auto;
 }
 
 .node-header {

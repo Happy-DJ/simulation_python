@@ -40,6 +40,8 @@ const getMinDimensions = () => {
 class CustomNodeModel extends VueNodeModel {
   initNodeData(data: any) {
     super.initNodeData(data)
+    // 禁用双击编辑节点文本
+    this.text.editable = false
     if (!Number.isFinite(this.x)) this.x = 200
     if (!Number.isFinite(this.y)) this.y = 200
     

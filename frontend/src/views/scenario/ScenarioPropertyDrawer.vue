@@ -170,6 +170,53 @@
                   </template>
                 </template>
               </template>
+
+              <!-- 样式设置 -->
+              <el-divider>样式设置</el-divider>
+              <div class="style-settings-section">
+                <el-form-item label="图标颜色">
+                  <el-color-picker
+                    v-model="node.properties.iconColor"
+                    show-alpha
+                    :predefine="predefineColors"
+                    color-format="hex"
+                  />
+                  <span class="color-value">{{ node.properties.iconColor || '默认' }}</span>
+                </el-form-item>
+                <el-form-item label="背景颜色">
+                  <el-color-picker
+                    v-model="node.properties.backgroundColor"
+                    show-alpha
+                    :predefine="predefineColors"
+                    color-format="hex"
+                  />
+                  <span class="color-value">{{ node.properties.backgroundColor || '默认' }}</span>
+                </el-form-item>
+                <el-form-item label="标题颜色">
+                  <el-color-picker
+                    v-model="node.properties.titleColor"
+                    show-alpha
+                    :predefine="predefineColors"
+                    color-format="hex"
+                  />
+                  <span class="color-value">{{ node.properties.titleColor || '默认' }}</span>
+                </el-form-item>
+                <el-form-item label="标题位置">
+                  <el-select v-model="node.properties.titlePosition" placeholder="选择位置">
+                    <el-option value="top" label="顶部" />
+                    <el-option value="center" label="居中" />
+                    <el-option value="bottom" label="底部" />
+                  </el-select>
+                </el-form-item>
+                <el-button 
+                  class="reset-style-btn" 
+                  size="small" 
+                  @click="resetNodeStyles"
+                >
+                  <el-icon><RefreshLeft /></el-icon>
+                  重置为默认
+                </el-button>
+              </div>
             </el-form>
           </div>
           <div class="property-content" v-else-if="edge">
@@ -234,7 +281,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { InfoFilled, Delete, Plus, Rank, FullScreen } from '@element-plus/icons-vue'
+import { InfoFilled, Delete, Plus, Rank, FullScreen, RefreshLeft } from '@element-plus/icons-vue'
 import { useImageSourceStore } from '@/stores/imageSource'
 
 const props = defineProps<{
@@ -267,6 +314,24 @@ const emit = defineEmits<{
 
 const activeTab = ref('basic')
 const imageStore = useImageSourceStore()
+
+// 预定义颜色供快速选择
+const predefineColors = [
+  '#1890ff', '#52c41a', '#faad14', '#f5222d', '#722ed1',
+  '#13c2c2', '#eb2f96', '#fa8c16', '#a0d911', '#2f54eb',
+  '#ffffff', '#f0f0f0', '#d9d9d9', '#bfbfbf', '#8c8c8c',
+  '#595959', '#434343', '#262626', '#1f1f1f', '#141414'
+]
+
+// 重置节点样式为默认值
+const resetNodeStyles = () => {
+  if (props.node?.properties) {
+    props.node.properties.iconColor = ''
+    props.node.properties.backgroundColor = ''
+    props.node.properties.titleColor = ''
+    props.node.properties.titlePosition = 'bottom'
+  }
+}
 
 const getComponentProps = (type: string) => {
   const comp = props.components.find((c) => c.id === type)
@@ -546,5 +611,85 @@ const getUploadUrl = (prop: any) => {
 
 .add-input-btn {
   width: 100%;
+}
+
+// 样式设置区域
+.style-settings-section {
+  background: var(--card-bg, rgba(30, 41, 59, 0.4));
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+  border: 1px solid var(--border-color, #334155);
+
+  .el-form-item {
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    
+    :deep(.el-form-item__label) {
+      flex: 0 0 80px;
+      padding-right: 12px;
+      font-size: 13px;
+      color: var(--text-color-secondary, #94a3b8);
+    }
+
+    :deep(.el-form-item__content) {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+  }
+
+  .color-value {
+    font-size: 12px;
+    color: var(--text-color-secondary, #94a3b8);
+    font-family: 'SF Mono', 'Monaco', 'Inconsolata', monospace;
+    min-width: 70px;
+  }
+
+  :deep(.el-color-picker__trigger) {
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    border: 2px solid var(--border-color, #334155);
+    transition: all 0.2s ease;
+    
+    &:hover {
+      border-color: var(--primary-color, #1890ff);
+      transform: scale(1.05);
+    }
+  }
+
+  :deep(.el-color-picker__color) {
+    border-radius: 4px;
+  }
+
+  :deep(.el-color-picker__color-inner) {
+    border-radius: 3px;
+  }
+
+  :deep(.el-select) {
+    width: 100%;
+  }
+}
+
+.reset-style-btn {
+  width: 100%;
+  margin-top: 8px;
+  border-style: dashed;
+  color: var(--text-color-secondary, #94a3b8);
+  background: transparent;
+  transition: all 0.2s ease;
+
+  &:hover {
+    color: var(--warning-color, #faad14);
+    border-color: var(--warning-color, #faad14);
+    background: rgba(250, 173, 20, 0.08);
+  }
+
+  .el-icon {
+    margin-right: 4px;
+  }
 }
 </style>

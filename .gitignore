@@ -95,3 +95,4 @@ desktop.ini
 # Build Artifacts
 dist.*
 *.local
+nul

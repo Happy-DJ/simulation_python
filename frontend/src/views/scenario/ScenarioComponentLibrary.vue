@@ -17,35 +17,35 @@
       </div>
 
       <div class="library-content">
-        <el-collapse
-          :model-value="activeCollapseNames"
-          @update:model-value="$emit('update:activeCollapseNames', $event)"
-          class="component-collapse"
+        <el-tree
+          ref="treeRef"
+          :data="treeData"
+          :props="treeProps"
+          :default-expanded-keys="expandedKeys"
+          :expand-on-click-node="false"
+          node-key="id"
+          highlight-current
+          class="component-tree"
+          @node-expand="handleNodeExpand"
+          @node-collapse="handleNodeCollapse"
         >
-          <el-collapse-item
-            v-for="category in componentCategories"
-            :key="category.key"
-            :title="category.label"
-            :name="category.key"
-          >
-            <div class="category-items">
-              <div
-                v-for="comp in getCategoryComponents(category.key)"
-                :key="comp.id"
-                class="component-card"
-                :style="{ backgroundColor: comp.backgroundColor || undefined }"
-                draggable="true"
-                @dragstart="$emit('dragStart', $event, comp)"
-                @dragend="$emit('dragEnd')"
-              >
-                <el-icon class="component-icon" :style="{ color: comp.iconColor || undefined }">
-                  <component :is="getIcon(comp.id)" />
+          <template #default="{ node, data }">
+            <div
+              class="tree-node-content"
+              :class="{ 'is-leaf': data.isLeaf, 'is-category': !data.isLeaf }"
+              :draggable="data.isLeaf"
+              @dragstart="handleDragStart($event, data)"
+              @dragend="handleDragEnd"
+            >
+              <div class="node-icon-wrapper" :style="getNodeIconStyle(data)">
+                <el-icon class="node-icon">
+                  <component :is="getNodeIcon(data)" />
                 </el-icon>
-                <span class="component-name">{{ comp.name }}</span>
               </div>
+              <span class="node-label">{{ node.label }}</span>
             </div>
-          </el-collapse-item>
-        </el-collapse>
+          </template>
+        </el-tree>
       </div>
     </div>
   </div>
@@ -56,38 +56,168 @@
 </template>
 
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
 import { Search, ArrowLeft, ArrowRight, Collection } from '@element-plus/icons-vue'
+import { Folder, FolderOpen } from 'lucide-vue-next'
 import { getIconForType, iconMap } from './composables/icons'
+import type { ComponentItem, ComponentCategory } from '@/types'
+
+interface TreeNodeData {
+  id: string
+  label: string
+  isLeaf: boolean
+  iconColor?: string
+  backgroundColor?: string
+  icon?: string
+  children?: TreeNodeData[]
+  component?: ComponentItem
+}
+
+interface CategoryItem {
+  key: string
+  label: string
+}
 
 const props = defineProps<{
-  components: any[]
+  components: ComponentItem[]
   componentSearch: string
   activeCollapseNames: string[]
-  componentCategories: any[]
+  componentCategories: CategoryItem[]
   visible: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'update:componentSearch', val: string): void
   (e: 'update:activeCollapseNames', val: string[]): void
-  (e: 'dragStart', evt: DragEvent, comp: any): void
+  (e: 'dragStart', evt: DragEvent, comp: ComponentItem): void
   (e: 'dragEnd'): void
   (e: 'toggle'): void
 }>()
 
-const getIcon = (type: string) => {
-  return getIconForType(type, props.components)
+const treeRef = ref()
+
+// Track expanded nodes internally
+const expandedKeys = ref<string[]>([...props.activeCollapseNames])
+
+// Tree props configuration
+const treeProps = {
+  children: 'children',
+  label: 'label'
 }
 
-const getCategoryComponents = (categoryKey: string) => {
-  const list = props.components.filter((c) => c.category === categoryKey)
-  if (!props.componentSearch) return list
-  const query = props.componentSearch.toLowerCase()
-  return list.filter((c) =>
-    c.name.toLowerCase().includes(query) ||
-    c.id.toLowerCase().includes(query)
-  )
+// Build tree data from categories and components
+const treeData = computed<TreeNodeData[]>(() => {
+  const searchQuery = props.componentSearch?.toLowerCase() || ''
+  
+  return props.componentCategories.map((category) => {
+    const categoryComponents = props.components.filter((c) => c.categoryId === category.key || c.category === category.key)
+    
+    // Filter by search if query exists
+    const filteredComponents = searchQuery
+      ? categoryComponents.filter(
+          (c) =>
+            c.name.toLowerCase().includes(searchQuery) ||
+            c.id.toLowerCase().includes(searchQuery)
+        )
+      : categoryComponents
+
+    // Get category icon color from first component or use default
+    const categoryIconColor = filteredComponents[0]?.iconColor || 'var(--warning-color)'
+
+    return {
+      id: category.key,
+      label: category.label,
+      isLeaf: false,
+      iconColor: categoryIconColor,
+      children: filteredComponents.map((comp) => ({
+        id: comp.id,
+        label: comp.name,
+        isLeaf: true,
+        iconColor: comp.iconColor,
+        backgroundColor: comp.backgroundColor,
+        icon: comp.icon,
+        component: comp
+      }))
+    }
+  }).filter((cat) => cat.children && cat.children.length > 0)
+})
+
+// Get icon for tree node
+const getNodeIcon = (data: TreeNodeData) => {
+  if (data.isLeaf) {
+    return getIconForType(data.id, props.components)
+  }
+  // Category node - check if expanded
+  const isExpanded = expandedKeys.value.includes(data.id)
+  return isExpanded ? FolderOpen : Folder
 }
+
+// Get icon style for tree node
+const getNodeIconStyle = (data: TreeNodeData) => {
+  if (data.isLeaf) {
+    return {
+      '--node-icon-color': data.iconColor || 'var(--text-color-secondary)',
+      '--node-bg-color': data.backgroundColor || 'transparent'
+    }
+  }
+  // Category folder icon
+  return {
+    '--node-icon-color': data.iconColor || 'var(--warning-color)',
+    '--node-bg-color': 'transparent'
+  }
+}
+
+// Handle drag start for leaf nodes
+const handleDragStart = (evt: DragEvent, data: TreeNodeData) => {
+  if (data.isLeaf && data.component) {
+    emit('dragStart', evt, data.component)
+  }
+}
+
+// Handle drag end
+const handleDragEnd = () => {
+  emit('dragEnd')
+}
+
+// Handle node expand
+const handleNodeExpand = (data: TreeNodeData) => {
+  if (!expandedKeys.value.includes(data.id)) {
+    expandedKeys.value.push(data.id)
+  }
+  emit('update:activeCollapseNames', [...expandedKeys.value])
+}
+
+// Handle node collapse
+const handleNodeCollapse = (data: TreeNodeData) => {
+  const index = expandedKeys.value.indexOf(data.id)
+  if (index > -1) {
+    expandedKeys.value.splice(index, 1)
+  }
+  emit('update:activeCollapseNames', [...expandedKeys.value])
+}
+
+// Sync expanded keys with parent
+watch(
+  () => props.activeCollapseNames,
+  (newVal) => {
+    expandedKeys.value = [...newVal]
+  },
+  { deep: true }
+)
+
+// Auto-expand categories with search results
+watch(
+  () => props.componentSearch,
+  (newVal) => {
+    if (newVal) {
+      // Expand all categories that have matching components
+      const matchingCategories = treeData.value
+        .filter((cat) => cat.children && cat.children.length > 0)
+        .map((cat) => cat.id)
+      expandedKeys.value = matchingCategories
+    }
+  }
+)
 </script>
 
 <style scoped lang="scss">
@@ -145,6 +275,7 @@ const getCategoryComponents = (categoryKey: string) => {
   overflow-y: overlay;
   overflow-x: hidden;
   scrollbar-gutter: stable;
+  padding: 4px 0;
 }
 
 @supports not (overflow-y: overlay) {
@@ -179,92 +310,139 @@ const getCategoryComponents = (categoryKey: string) => {
   opacity: 0.6;
 }
 
-.component-collapse {
-  border: none;
-  --el-collapse-header-bg-color: transparent;
-  --el-collapse-content-bg-color: transparent;
+/* Tree Styles */
+.component-tree {
+  background: transparent;
+  --el-tree-node-hover-bg-color: transparent;
+  --el-tree-node-content-height: 36px;
 }
 
-.component-collapse :deep(.el-collapse-item__header) {
+.component-tree :deep(.el-tree-node__content) {
+  height: auto;
+  padding: 0;
   background: transparent;
-  border-bottom: 1px solid var(--border-color);
+
+  &:hover {
+    background: transparent;
+  }
+}
+
+.component-tree :deep(.el-tree-node__expand-icon) {
   color: var(--text-color-secondary);
   font-size: 12px;
-  font-weight: 500;
-  padding: 0 16px;
-  height: 36px;
-  line-height: 36px;
+  padding: 6px;
+  margin-left: 4px;
+  transition: transform 0.2s ease;
+
+  &.expanded {
+    transform: rotate(90deg);
+  }
+
+  &.is-leaf {
+    color: transparent;
+  }
 }
 
-.component-collapse :deep(.el-collapse-item__header:hover) {
-  color: var(--primary-color);
-}
-
-.component-collapse :deep(.el-collapse-item__header.is-active) {
-  color: var(--primary-color);
-}
-
-.component-collapse :deep(.el-collapse-item__wrap) {
-  background: transparent;
-  border-bottom: none;
-}
-
-.component-collapse :deep(.el-collapse-item__content) {
-  padding: 8px 12px 12px 12px;
+.component-tree :deep(.el-tree-node.is-current > .el-tree-node__content) {
   background: transparent;
 }
 
-.category-items {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
-}
-
-.component-card {
+/* Tree Node Content */
+.tree-node-content {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 10px 6px;
+  gap: 8px;
+  padding: 6px 12px 6px 4px;
+  border-radius: 6px;
+  flex: 1;
+  min-width: 0;
+  transition: all 0.2s ease;
+  margin: 2px 8px 2px 0;
+}
+
+.tree-node-content.is-category {
+  font-weight: 500;
+  color: var(--text-color);
+
+  &:hover {
+    background: var(--hover-bg);
+  }
+}
+
+.tree-node-content.is-leaf {
+  cursor: grab;
+  margin-left: 4px;
   background: var(--card-bg);
   border: 1px solid var(--border-color);
-  border-radius: 6px;
-  cursor: grab;
-  transition: all 0.2s ease;
-  min-height: 60px;
+
+  &:hover {
+    border-color: var(--primary-color);
+    background: var(--hover-bg);
+    box-shadow: var(--cyber-glow);
+    transform: translateX(2px);
+  }
+
+  &:active {
+    cursor: grabbing;
+    transform: scale(0.98);
+  }
 }
 
-.component-card:hover {
-  border-color: var(--primary-color);
-  background: var(--hover-bg);
-  box-shadow: var(--cyber-glow);
-  transform: translateY(-1px);
+/* Selected leaf node */
+.component-tree :deep(.el-tree-node.is-current) {
+  .tree-node-content.is-leaf {
+    background: var(--primary-bg);
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 1px var(--primary-glow);
+  }
 }
 
-.component-card:active {
-  cursor: grabbing;
-  transform: scale(0.98);
+/* Node Icon Wrapper */
+.node-icon-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  background: var(--node-bg-color, transparent);
 }
 
-.component-icon {
-  font-size: 22px;
+.tree-node-content.is-leaf .node-icon-wrapper {
+  background: var(--node-bg-color, var(--card-bg));
+}
+
+.node-icon {
+  font-size: 16px;
+  color: var(--node-icon-color, var(--text-color-secondary));
+  transition: color 0.2s ease;
+}
+
+.tree-node-content.is-category .node-icon {
+  font-size: 14px;
+}
+
+/* Node Label */
+.node-label {
+  font-size: 12px;
+  color: var(--text-color);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+
+.tree-node-content.is-leaf .node-label {
+  font-size: 11px;
   color: var(--text-color-secondary);
-  margin-bottom: 4px;
-  transition: color 0.2s;
 }
 
-.component-card:hover .component-icon {
-  color: var(--primary-color);
+.tree-node-content.is-leaf:hover .node-label {
+  color: var(--text-color);
 }
 
-.component-name {
-  font-size: 10px;
-  color: var(--text-color-secondary);
-  text-align: center;
-  line-height: 1.3;
-  word-break: break-word;
-}
-
+/* Panel Toggle Button */
 .panel-toggle-btn {
   position: absolute;
   top: 50%;
