@@ -3,7 +3,7 @@ SQLite database configuration and session management
 """
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
-from sqlalchemy import Column, String, DateTime, Text, Integer
+from sqlalchemy import Column, String, DateTime, Text, Integer, Boolean
 from datetime import datetime
 import json
 
@@ -147,6 +147,7 @@ class ComponentCategoryModel(Base):
     sort_order = Column(Integer, default=0)
     type = Column(String(20), nullable=False)  # 'image_source' or 'scenario'
     component_count = Column(Integer, default=0)  # count of components in this category
+    is_builtin = Column(Boolean, default=False)  # whether this is a built-in category
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
@@ -161,6 +162,7 @@ class ComponentCategoryModel(Base):
             "sortOrder": self.sort_order,
             "type": self.type,
             "componentCount": self.component_count,
+            "isBuiltin": bool(self.is_builtin) if self.is_builtin is not None else False,
             "createdAt": self.created_at.isoformat() if self.created_at else None,
             "updatedAt": self.updated_at.isoformat() if self.updated_at else None
         }
@@ -185,6 +187,7 @@ class ComponentModel(Base):
     status = Column(String(20), default="enabled")  # 'enabled' or 'disabled'
     version = Column(Integer, default=1)
     definition = Column(Text, nullable=False, default="{}")  # JSON string for component definition
+    is_builtin = Column(Boolean, default=False)  # whether this is a built-in component
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
@@ -205,6 +208,7 @@ class ComponentModel(Base):
             "status": self.status,
             "version": self.version,
             "definition": json.loads(self.definition) if self.definition else {},
+            "isBuiltin": bool(self.is_builtin) if self.is_builtin is not None else False,
             "createdAt": self.created_at.isoformat() if self.created_at else None,
             "updatedAt": self.updated_at.isoformat() if self.updated_at else None
         }

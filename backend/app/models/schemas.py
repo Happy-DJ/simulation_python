@@ -256,6 +256,7 @@ class ComponentCategoryResponse(BaseModel):
     sortOrder: int
     type: str
     componentCount: int = 0
+    isBuiltin: bool = False
     createdAt: Optional[datetime]
     updatedAt: Optional[datetime]
 
@@ -363,6 +364,7 @@ class ComponentResponse(BaseModel):
     status: str
     version: int
     definition: ComponentDefinition
+    isBuiltin: bool = False
     createdAt: Optional[datetime]
     updatedAt: Optional[datetime]
 
