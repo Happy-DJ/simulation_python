@@ -32,13 +32,13 @@
             </el-tag>
           </div>
           <div class="node-actions">
-            <el-button link size="small" @click.stop="handleAddChild(data)" v-if="node.level < 3" class="action-btn add-btn">
+            <el-button link size="small" @click.stop="handleAddChild(data)" v-if="node.level < 3 && !data.isBuiltin" class="action-btn add-btn">
               <el-icon><Plus /></el-icon>
             </el-button>
-            <el-button link size="small" @click.stop="handleEdit(data)" class="action-btn edit-btn">
+            <el-button link size="small" @click.stop="handleEdit(data)" v-if="!data.isBuiltin" class="action-btn edit-btn">
               <el-icon><Edit /></el-icon>
             </el-button>
-            <el-button link size="small" type="danger" @click.stop="handleDelete(data)" class="action-btn delete-btn">
+            <el-button link size="small" type="danger" @click.stop="handleDelete(data)" v-if="!data.isBuiltin" class="action-btn delete-btn">
               <el-icon><Delete /></el-icon>
             </el-button>
           </div>

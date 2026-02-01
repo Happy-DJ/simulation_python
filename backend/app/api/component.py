@@ -236,37 +236,55 @@ BUILTIN_COMPONENTS = [
 
 
 async def migrate_builtin_components():
-    """Migrate built-in components to database if not exists"""
+    """Migrate built-in components to database if not exists (idempotent)"""
     async with async_session() as db:
         try:
-            # Check if migration already done
-            result = await db.execute(
-                select(ComponentModel).limit(1)
-            )
-            if result.scalar_one_or_none():
-                # Components already exist, skip migration
-                return
-            
-            # Create categories first
+            # Create categories first (check each builtin category)
             category_map = {}  # code -> id
             for cat_data in BUILTIN_CATEGORIES:
-                category = ComponentCategoryModel(
-                    id=str(uuid.uuid4()),
-                    name=cat_data["name"],
-                    code=cat_data["code"],
-                    icon=cat_data["icon"],
-                    icon_color=cat_data["iconColor"],
-                    parent_id=None,
-                    sort_order=cat_data["sortOrder"],
-                    type="scenario"  # Built-in components are for scenario
+                # Check if this builtin category already exists
+                result = await db.execute(
+                    select(ComponentCategoryModel).where(
+                        and_(
+                            ComponentCategoryModel.code == cat_data["code"],
+                            ComponentCategoryModel.type == "scenario"
+                        )
+                    )
                 )
-                db.add(category)
-                category_map[cat_data["code"]] = category.id
+                existing_category = result.scalar_one_or_none()
+                
+                if existing_category:
+                    # Category exists, use its ID
+                    category_map[cat_data["code"]] = existing_category.id
+                else:
+                    # Create new builtin category
+                    category = ComponentCategoryModel(
+                        id=str(uuid.uuid4()),
+                        name=cat_data["name"],
+                        code=cat_data["code"],
+                        icon=cat_data["icon"],
+                        icon_color=cat_data["iconColor"],
+                        parent_id=None,
+                        sort_order=cat_data["sortOrder"],
+                        type="scenario",
+                        is_builtin=True  # Mark as builtin
+                    )
+                    db.add(category)
+                    await db.flush()
+                    category_map[cat_data["code"]] = category.id
             
-            await db.flush()
-            
-            # Create components
+            # Create components (check each builtin component)
             for comp_data in BUILTIN_COMPONENTS:
+                # Check if this builtin component already exists
+                result = await db.execute(
+                    select(ComponentModel).where(ComponentModel.code == comp_data["code"])
+                )
+                existing_component = result.scalar_one_or_none()
+                
+                if existing_component:
+                    # Component exists, skip
+                    continue
+                
                 category_id = category_map.get(comp_data["category"])
                 
                 component = ComponentModel(
@@ -284,7 +302,8 @@ async def migrate_builtin_components():
                     scope=comp_data.get("scope", "common"),
                     status="enabled",
                     version=1,
-                    definition=json.dumps(comp_data["definition"])
+                    definition=json.dumps(comp_data["definition"]),
+                    is_builtin=True  # Mark as builtin
                 )
                 db.add(component)
                 
@@ -485,6 +504,13 @@ async def delete_category(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Category '{category_id}' not found"
+        )
+    
+    # Check if category is builtin
+    if category.is_builtin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot delete builtin category"
         )
     
     # Check if category has components
@@ -781,6 +807,13 @@ async def delete_component(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Component '{component_id}' not found"
+        )
+    
+    # Check if component is builtin
+    if component.is_builtin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot delete builtin component"
         )
     
     # Store category_id before deletion for count update
