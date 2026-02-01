@@ -107,6 +107,7 @@
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch, computed, nextTick } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useScenarioStore } from '@/stores/scenario'
 import { useImageSourceStore } from '@/stores/imageSource'
 import { useScenarioData } from './scenario/composables/useScenarioData'
@@ -292,6 +293,61 @@ const openCreate = () => {
 
 const saveScenario = async () => {
   if (!currentScenario.value || !lfInstance.value) return
+
+  try {
+    // 1. 获取 LogicFlow 图数据
+    const graphData = lfInstance.value.getGraphData() as { nodes: any[]; edges: any[] }
+
+    // 2. 将 edges 按 sourceNodeId 分组，转换为 connections
+    const edgesBySource = new Map<string, any[]>()
+    for (const edge of graphData.edges || []) {
+      const sourceId = edge.sourceNodeId
+      if (!edgesBySource.has(sourceId)) {
+        edgesBySource.set(sourceId, [])
+      }
+      edgesBySource.get(sourceId)!.push(edge)
+    }
+
+    // 3. 转换 nodes 为 ScenarioComponent 格式
+    const scenarioComponents = (graphData.nodes || []).map((node: any) => {
+      // 获取该节点的所有出边，转换为 connections
+      const nodeEdges = edgesBySource.get(node.id) || []
+      const connections = nodeEdges.map((edge: any) => ({
+        output: edge.properties?.outputPort || edge.text || '',
+        target: edge.targetNodeId,
+        input: edge.properties?.inputPort || 'onInput'
+      }))
+
+      return {
+        id: node.id,
+        type: node.type,
+        name: node.properties?.name || node.type,
+        position: { x: node.x, y: node.y },
+        properties: node.properties || {},
+        connections
+      }
+    })
+
+    // 4. 构建更新 payload，根据当前 flowMode 决定更新哪个流程
+    const flowKey = flowMode.value === 'init' ? 'initFlow' : 'simFlow'
+    const payload = {
+      config: {
+        ...currentScenario.value.config,
+        [flowKey]: scenarioComponents
+      }
+    }
+
+    // 5. 调用 store 更新场景
+    await scenarioStore.updateScenario(currentScenario.value.id, payload)
+
+    // 6. 同步更新本地 currentScenario
+    currentScenario.value.config[flowKey] = scenarioComponents
+
+    ElMessage.success('场景保存成功')
+  } catch (error) {
+    console.error('保存场景失败:', error)
+    ElMessage.error('场景保存失败')
+  }
 }
 
 const SETTINGS_CHANGED_EVENT = 'scenario-settings-changed'
