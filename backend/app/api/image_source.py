@@ -8,7 +8,7 @@ from typing import List
 import uuid
 import json
 
-from ..database.sqlite import get_db, ImageSourceModel
+from ..database.sqlite import get_db, ImageSourceModel, ScenarioModel
 from ..config import settings
 from ..models.schemas import (
     ImageSourceCreate, 
@@ -153,6 +153,7 @@ async def delete_image_source(
     db: AsyncSession = Depends(get_db)
 ):
     """Delete image source"""
+    # Check if image source exists
     result = await db.execute(
         select(ImageSourceModel).where(ImageSourceModel.id == source_id)
     )
@@ -163,5 +164,19 @@ async def delete_image_source(
             detail=f"Image source '{source_id}' not found"
         )
     
+    # Check if any scenarios reference this image source
+    scenario_result = await db.execute(
+        select(ScenarioModel).where(ScenarioModel.image_source_id == source_id)
+    )
+    referencing_scenarios = scenario_result.scalars().all()
+    
+    if referencing_scenarios:
+        scenario_names = [s.name for s in referencing_scenarios]
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot delete image source. Referenced by scenarios: {', '.join(scenario_names)}"
+        )
+    
+    # Safe to delete
     await db.delete(source)
     return None
