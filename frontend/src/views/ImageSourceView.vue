@@ -109,6 +109,7 @@ import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Flag, Plane, DoorOpen, RectangleHorizontal } from 'lucide-vue-next'
+import * as LucideIcons from 'lucide-vue-next'
 
 // Subcomponents
 import ImageSourceTopNav from './image-source/ImageSourceTopNav.vue'
@@ -125,6 +126,7 @@ import { useImageSourcePaths } from './image-source/composables/useImageSourcePa
 import { useImageSourceInputs } from './image-source/composables/useImageSourceInputs'
 
 import type { ResourceItem } from '@/types'
+import api from '@/api'
 
 const router = useRouter()
 
@@ -250,15 +252,72 @@ const form = reactive({ name: '', description: '' })
 const dragType = ref<string | null>(null)
 const dragPosition = ref<{ x: number; y: number } | null>(null)
 
-const runwayResources = [
+// Hardcoded fallback resources
+const hardcodedRunwayResources = [
   { id: 'runway', name: '跑道', icon: RectangleHorizontal },
   { id: 'runway_head', name: '跑道头', icon: Flag }
 ]
 
-const terminalResources = [
+const hardcodedTerminalResources = [
   { id: 'stand', name: '机位', icon: Plane },
   { id: 'gate', name: '登机口', icon: DoorOpen }
 ]
+
+// Dynamic resources from API
+const dynamicResources = ref<ResourceItem[]>([])
+
+// Helper function to map icon string to Vue component
+const getIcon = (iconName: string) => {
+  return (LucideIcons as any)[iconName] || LucideIcons.Box
+}
+
+// Merged resources (hardcoded + dynamic)
+const runwayResources = computed(() => {
+  // Filter dynamic resources that match runway types
+  const dynamic = dynamicResources.value
+    .filter(r => {
+      const type = (r.type || r.id).toLowerCase()
+      return type.includes('runway') || type === 'runway_head'
+    })
+    .map(r => ({
+      id: r.id,
+      name: r.name,
+      icon: getIcon(r.icon as string)
+    }))
+  return [...hardcodedRunwayResources, ...dynamic]
+})
+
+const terminalResources = computed(() => {
+  // Filter dynamic resources that match terminal types
+  const dynamic = dynamicResources.value
+    .filter(r => {
+      const type = (r.type || r.id).toLowerCase()
+      return type === 'stand' || type === 'gate' || type.includes('terminal')
+    })
+    .map(r => ({
+      id: r.id,
+      name: r.name,
+      icon: getIcon(r.icon as string)
+    }))
+  return [...hardcodedTerminalResources, ...dynamic]
+})
+
+// Fetch dynamic image_source components from API
+const fetchImageSourceComponents = async () => {
+  try {
+    const res = await api.get('/api/components?type=image_source')
+    if (res && Array.isArray(res)) {
+      dynamicResources.value = res.map((comp: any) => ({
+        id: comp.code,
+        name: comp.name,
+        icon: comp.icon
+      }))
+    }
+  } catch (error) {
+    console.error('Failed to fetch image_source components:', error)
+    // Fallback to hardcoded resources on error
+  }
+}
 
 // ================== Computed ==================
 
@@ -616,7 +675,10 @@ const handleKeyup = (e: KeyboardEvent) => {
 }
 
 // Lifecycle
-onMounted(() => {
+onMounted(async () => {
+  // Fetch dynamic resources first
+  await fetchImageSourceComponents()
+  
   initData()
   window.addEventListener('resize', updateStageSize)
   window.addEventListener('keydown', handleKeydown)
