@@ -28,7 +28,15 @@
       <el-divider />
       <div class="timeline-section">
         <div class="section-title">实体时间线</div>
-        <el-empty v-if="entityTimeline.length === 0" description="暂无时间线" />
+        <el-empty v-if="entityTimeline.length === 0" :image-size="60">
+          <template #image>
+            <el-icon :size="36" class="empty-icon"><Clock /></el-icon>
+          </template>
+          <template #description>
+            <span class="empty-text">暂无时间线</span>
+            <span class="empty-hint">选择实体后显示事件记录</span>
+          </template>
+        </el-empty>
         <el-scrollbar v-else height="220px">
           <div v-for="(t, idx) in entityTimeline" :key="idx" class="timeline-item">
             <div class="timeline-time">{{ formatTime(t.time) }}</div>
@@ -45,6 +53,7 @@
 
 <script setup lang="ts">
 import VChart from "vue-echarts"
+import { Clock } from "@element-plus/icons-vue"
 
 defineProps<{
   statistics: any
@@ -172,5 +181,28 @@ defineProps<{
 .timeline-state {
   font-size: 11px;
   color: var(--text-color-secondary);
+}
+
+.empty-icon {
+  color: var(--primary-color);
+  opacity: 0.6;
+}
+
+.empty-text {
+  display: block;
+  color: var(--text-color-secondary);
+  font-size: 12px;
+}
+
+.empty-hint {
+  display: block;
+  color: var(--text-color-secondary);
+  font-size: 11px;
+  opacity: 0.7;
+  margin-top: 4px;
+}
+
+:deep(.el-empty__description) {
+  margin-top: 8px;
 }
 </style>

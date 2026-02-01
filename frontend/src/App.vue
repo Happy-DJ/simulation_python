@@ -132,10 +132,10 @@ onMounted(() => {
 /* Dark theme specific header enhancements */
 :global(.dark-theme) .app-header {
   background: linear-gradient(180deg, rgba(8, 15, 28, 0.98) 0%, rgba(5, 10, 21, 0.95) 100%);
-  border-bottom: 1px solid rgba(0, 212, 255, 0.15);
+  border-bottom: 1px solid rgba(23, 112, 229, 0.15);
   box-shadow:
     0 4px 30px rgba(0, 0, 0, 0.5),
-    0 1px 0 rgba(0, 212, 255, 0.1);
+    0 1px 0 rgba(23, 112, 229, 0.1);
 
   &::before {
     content: '';
@@ -144,7 +144,7 @@ onMounted(() => {
     left: 0;
     right: 0;
     height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(0, 212, 255, 0.3), transparent);
+    background: linear-gradient(90deg, transparent, rgba(23, 112, 229, 0.3), transparent);
   }
 
   &::after {
@@ -154,7 +154,7 @@ onMounted(() => {
     left: 0;
     right: 0;
     height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(0, 212, 255, 0.15), transparent);
+    background: linear-gradient(90deg, transparent, rgba(23, 112, 229, 0.15), transparent);
   }
 }
 
@@ -166,7 +166,7 @@ onMounted(() => {
   left: 0;
   right: 0;
   bottom: 0;
-  background: repeating-linear-gradient(to bottom, transparent 0px, transparent 2px, rgba(0, 212, 255, 0.008) 2px, rgba(0, 212, 255, 0.008) 4px);
+  background: repeating-linear-gradient(to bottom, transparent 0px, transparent 2px, rgba(23, 112, 229, 0.008) 2px, rgba(23, 112, 229, 0.008) 4px);
   pointer-events: none;
   z-index: 9999;
   animation: scanline-move 8s linear infinite;
@@ -188,7 +188,7 @@ onMounted(() => {
     filter: drop-shadow(0 0 8px var(--primary-color));
   }
   50% {
-    filter: drop-shadow(0 0 15px var(--primary-color)) drop-shadow(0 0 25px rgba(0, 212, 255, 0.5));
+    filter: drop-shadow(0 0 15px var(--primary-color)) drop-shadow(0 0 25px rgba(23, 112, 229, 0.5));
   }
 }
 </style>
@@ -215,8 +215,8 @@ onMounted(() => {
 
     &:hover {
       text-shadow:
-        0 0 15px rgba(0, 212, 255, 1),
-        0 0 30px rgba(0, 212, 255, 0.6);
+        0 0 15px rgba(23, 112, 229, 1),
+        0 0 30px rgba(23, 112, 229, 0.6);
     }
 
     .el-icon {
@@ -259,7 +259,7 @@ onMounted(() => {
       &:hover {
         color: var(--primary-color);
         background: transparent;
-        text-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+        text-shadow: 0 0 10px rgba(23, 112, 229, 0.5);
 
         &::before {
           width: 60%;
@@ -269,7 +269,7 @@ onMounted(() => {
       &.is-active {
         color: var(--primary-color);
         background: transparent;
-        text-shadow: 0 0 12px rgba(0, 212, 255, 0.6);
+        text-shadow: 0 0 12px rgba(23, 112, 229, 0.6);
 
         &::before {
           width: 100%;
@@ -298,7 +298,7 @@ onMounted(() => {
       --el-switch-off-color: rgba(100, 116, 139, 0.5);
 
       .el-switch__core {
-        border: 1px solid rgba(0, 212, 255, 0.3);
+        border: 1px solid rgba(23, 112, 229, 0.3);
         background: rgba(10, 20, 40, 0.6);
 
         .el-switch__action {
@@ -308,7 +308,7 @@ onMounted(() => {
 
       &.is-checked .el-switch__core {
         border-color: var(--primary-color);
-        box-shadow: 0 0 10px rgba(0, 212, 255, 0.3);
+        box-shadow: 0 0 10px rgba(23, 112, 229, 0.3);
       }
     }
   }

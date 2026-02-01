@@ -38,26 +38,26 @@ export function useSimulationCharts(statistics: Ref<SimulationStatistics>) {
         axisLabel: { color: '#aaa' } 
       },
       series: [
-        { 
-          name: "Arrivals", 
-          type: "line", 
-          data: arrivals, 
-          smooth: true, 
-          itemStyle: { color: '#409eff' } 
+        {
+          name: "Arrivals",
+          type: "line",
+          data: arrivals,
+          smooth: true,
+          itemStyle: { color: '#1770E5' }
         },
-        { 
-          name: "Departures", 
-          type: "line", 
-          data: departures, 
-          smooth: true, 
-          itemStyle: { color: '#e6a23c' } 
+        {
+          name: "Departures",
+          type: "line",
+          data: departures,
+          smooth: true,
+          itemStyle: { color: '#F09217' }
         },
-        { 
-          name: "Entities", 
-          type: "line", 
-          data: entityCount, 
-          smooth: true, 
-          itemStyle: { color: '#67c23a' } 
+        {
+          name: "Entities",
+          type: "line",
+          data: entityCount,
+          smooth: true,
+          itemStyle: { color: '#36B35E' }
         }
       ],
       backgroundColor: 'transparent'

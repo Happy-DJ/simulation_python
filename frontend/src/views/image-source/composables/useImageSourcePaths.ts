@@ -54,7 +54,7 @@ export function useImageSourcePaths(
   const pathLineCfg = (path: PathItem) => {
     const isSelected = selectedPathId.value === path.id
     const rootStyles = getComputedStyle(document.documentElement)
-    const primaryColor = rootStyles.getPropertyValue('--primary-color').trim() || '#1890FF'
+    const primaryColor = rootStyles.getPropertyValue('--primary-color').trim() || '#1770E5'
     
     return {
       points: flattenPathPoints(path.points),
@@ -90,7 +90,7 @@ export function useImageSourcePaths(
     const lastPoint = selectedPath.value.points[selectedPath.value.points.length - 1]
     const mousePos = lastPointer.value
     const rootStyles = getComputedStyle(document.documentElement)
-    const primaryColor = rootStyles.getPropertyValue('--primary-color').trim() || '#1890FF'
+    const primaryColor = rootStyles.getPropertyValue('--primary-color').trim() || '#1770E5'
 
     return {
       points: [lastPoint.x, lastPoint.y, mousePos.x, mousePos.y],
@@ -111,8 +111,8 @@ export function useImageSourcePaths(
     const isSelected = selectedPointIndex.value === index
     const isHover = hoveringPointIndex.value === index
     const rootStyles = getComputedStyle(document.documentElement)
-    const primaryColor = rootStyles.getPropertyValue('--primary-color').trim() || '#1890FF'
-    const warningColor = rootStyles.getPropertyValue('--warning-color').trim() || '#F97316'
+    const primaryColor = rootStyles.getPropertyValue('--primary-color').trim() || '#1770E5'
+    const warningColor = rootStyles.getPropertyValue('--warning-color').trim() || '#F09217'
     const panelBg = rootStyles.getPropertyValue('--panel-bg-color').trim() || '#0F172A'
     
     return {
@@ -135,7 +135,7 @@ export function useImageSourcePaths(
    */
   const handleLineCfg = (anchor: { x: number; y: number }, cp: { x: number; y: number }) => {
     const rootStyles = getComputedStyle(document.documentElement)
-    const warningColor = rootStyles.getPropertyValue('--warning-color').trim() || '#F97316'
+    const warningColor = rootStyles.getPropertyValue('--warning-color').trim() || '#F09217'
     
     return {
       points: [anchor.x, anchor.y, cp.x, cp.y],
@@ -152,7 +152,7 @@ export function useImageSourcePaths(
    */
   const handleDotCfg = (cp: { x: number; y: number }) => {
     const rootStyles = getComputedStyle(document.documentElement)
-    const warningColor = rootStyles.getPropertyValue('--warning-color').trim() || '#F97316'
+    const warningColor = rootStyles.getPropertyValue('--warning-color').trim() || '#F09217'
     
     return {
       x: cp.x,

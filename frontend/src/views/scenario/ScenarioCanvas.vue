@@ -96,6 +96,11 @@ defineExpose({
   background-color: var(--lf-canvas-bg);
 }
 
+.logicflow-container :deep(.lf-grid) {
+  background-image: radial-gradient(circle, var(--lf-grid-color, rgba(77, 163, 255, 0.25)) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
 .canvas-info {
   position: absolute;
   bottom: 16px;

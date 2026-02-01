@@ -13,6 +13,7 @@
       @select-simulation="onSelectSimulation"
       @select-entity="selectEntity"
       @refresh="refreshSimulations"
+      @go-to-scenario="goToScenario"
     />
 
     <div class="main-canvas">
@@ -48,6 +49,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, provide } from "vue"
+import { useRouter } from "vue-router"
 import * as echarts from "echarts"
 import { ElMessage } from "element-plus"
 
@@ -62,6 +64,12 @@ import { useSimulationCharts } from "./simulation/composables/useSimulationChart
 
 // Must preserve provide("echarts", echarts) as per plan
 provide("echarts", echarts)
+
+const router = useRouter()
+
+const goToScenario = () => {
+  router.push('/scenario')
+}
 
 // Data Composable
 const {

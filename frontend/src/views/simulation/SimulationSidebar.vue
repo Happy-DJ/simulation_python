@@ -34,7 +34,18 @@
       />
       <el-divider />
       <el-scrollbar height="240px">
-        <el-empty v-if="filteredSimulations.length === 0" description="暂无仿真" />
+        <el-empty v-if="filteredSimulations.length === 0" :image-size="80">
+          <template #image>
+            <el-icon :size="48" class="empty-icon"><VideoPlay /></el-icon>
+          </template>
+          <template #description>
+            <span class="empty-text">暂无仿真任务</span>
+          </template>
+          <el-button type="primary" size="small" @click="$emit('goToScenario')">
+            <el-icon><Back /></el-icon>
+            返回场景编辑
+          </el-button>
+        </el-empty>
 
         <el-menu
           v-if="viewMode === 'list'"
@@ -104,7 +115,15 @@
       />
       <el-divider />
       <el-scrollbar height="calc(100vh - 520px)">
-        <el-empty v-if="filteredEntities.length === 0" description="暂无实体" />
+        <el-empty v-if="filteredEntities.length === 0" :image-size="80">
+          <template #image>
+            <el-icon :size="48" class="empty-icon"><Box /></el-icon>
+          </template>
+          <template #description>
+            <span class="empty-text">暂无实体数据</span>
+            <span class="empty-hint">运行仿真后将显示实体列表</span>
+          </template>
+        </el-empty>
 
         <el-menu
           v-if="entityViewMode === 'list'"
@@ -142,7 +161,7 @@
 </template>
 
 <script setup lang="ts">
-import { Menu, Grid } from "@element-plus/icons-vue"
+import { Menu, Grid, VideoPlay, Back, Box } from "@element-plus/icons-vue"
 
 defineProps<{
   filteredSimulations: any[]
@@ -164,6 +183,7 @@ defineEmits<{
   (e: 'update:search', val: string): void
   (e: 'update:entitySearch', val: string): void
   (e: 'refresh'): void
+  (e: 'goToScenario'): void
 }>()
 </script>
 
@@ -202,5 +222,32 @@ defineEmits<{
 
 .entity-header {
   margin-top: 8px;
+}
+
+.empty-icon {
+  color: var(--primary-color);
+  opacity: 0.6;
+}
+
+.empty-text {
+  display: block;
+  color: var(--text-color-secondary);
+  font-size: 13px;
+}
+
+.empty-hint {
+  display: block;
+  color: var(--text-color-secondary);
+  font-size: 11px;
+  opacity: 0.7;
+  margin-top: 4px;
+}
+
+:deep(.el-empty__description) {
+  margin-top: 8px;
+}
+
+:deep(.el-empty__bottom) {
+  margin-top: 12px;
 }
 </style>

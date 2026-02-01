@@ -131,7 +131,7 @@ class GlowEdgeModel extends PolylineEdgeModel {
     const style = super.getEdgeStyle()
     const rootStyles = getComputedStyle(document.documentElement)
     const primaryColor = rootStyles.getPropertyValue('--primary-color').trim()
-    style.stroke = primaryColor || '#409eff'
+    style.stroke = primaryColor || '#1770E5'
     style.strokeWidth = getEdgeStrokeWidth()
     return style
   }
@@ -216,12 +216,12 @@ export const useLogicFlow = (
         visible: true,
         type: 'dot',
         config: {
-          color: lfGridColor || 'rgba(100, 116, 139, 0.5)',
+          color: lfGridColor || 'rgba(77, 163, 255, 0.25)',
           thickness: 2
         }
       },
       background: {
-        backgroundColor: lfCanvasBg || '#0f172a'
+        backgroundColor: lfCanvasBg || '#111d32'
       },
       edgeType: 'glow-edge'
     })
@@ -232,8 +232,8 @@ export const useLogicFlow = (
       fontWeight: 500,
       textWidth: 100, // Explicit width for TS
       background: {
-        fill: lfEdgeTextBg || '#0f172a',
-        stroke: lfEdgeTextStroke || '#334155',
+        fill: lfEdgeTextBg || '#111d32',
+        stroke: lfEdgeTextStroke || '#3d5a80',
         radius: 4,
         height: 18
       }
@@ -289,23 +289,33 @@ export const useLogicFlow = (
     lf.clearData()
     lfInstance.value = lf
     registerComponentNodes()
-    
+
+    // 手动设置网格样式，确保初始化时正确显示
+    requestAnimationFrame(() => {
+      const gridElement = lfContainer.value?.querySelector('.lf-grid') as HTMLElement
+      if (gridElement) {
+        const gridColor = lfGridColor || 'rgba(77, 163, 255, 0.25)'
+        gridElement.style.backgroundImage = `radial-gradient(circle, ${gridColor} 1px, transparent 1px)`
+        gridElement.style.backgroundSize = '20px 20px'
+      }
+    })
+
     setupThemeObserver()
   }
 
   const updateCanvasTheme = () => {
     if (!lfInstance.value || !lfContainer.value) return
     const lf = lfInstance.value
-    
+
     requestAnimationFrame(() => {
       const rootStyles = getComputedStyle(document.documentElement)
-      const lfCanvasBg = rootStyles.getPropertyValue('--lf-canvas-bg').trim() || '#0f172a'
-      const lfGridColor = rootStyles.getPropertyValue('--lf-grid-color').trim() || 'rgba(100, 116, 139, 0.5)'
+      const lfCanvasBg = rootStyles.getPropertyValue('--lf-canvas-bg').trim() || '#111d32'
+      const lfGridColor = rootStyles.getPropertyValue('--lf-grid-color').trim() || 'rgba(77, 163, 255, 0.25)'
       const lfEdgeTextFill = rootStyles.getPropertyValue('--lf-edge-text-fill').trim() || '#e2e8f0'
-      const lfEdgeTextBg = rootStyles.getPropertyValue('--lf-edge-text-bg').trim() || '#0f172a'
-      const lfEdgeTextStroke = rootStyles.getPropertyValue('--lf-edge-text-stroke').trim() || '#334155'
+      const lfEdgeTextBg = rootStyles.getPropertyValue('--lf-edge-text-bg').trim() || '#111d32'
+      const lfEdgeTextStroke = rootStyles.getPropertyValue('--lf-edge-text-stroke').trim() || '#3d5a80'
       const lfAnchorLine = rootStyles.getPropertyValue('--lf-anchor-line').trim() || '#facc15'
-      const primaryColor = rootStyles.getPropertyValue('--primary-color').trim() || '#409eff'
+      const primaryColor = rootStyles.getPropertyValue('--primary-color').trim() || '#1770E5'
       
       const gridOptions = lf.graphModel.gridOptions
       const gridSize = gridOptions?.size || 20
@@ -525,7 +535,7 @@ export const useLogicFlow = (
 
     lf.setTheme({
       polyline: {
-        stroke: primaryColor || '#409eff',
+        stroke: primaryColor || '#1770E5',
         strokeWidth: settings.logicFlow.edge.strokeWidth
       }
     })

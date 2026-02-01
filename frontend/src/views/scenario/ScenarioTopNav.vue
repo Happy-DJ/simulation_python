@@ -39,7 +39,7 @@
           </div>
           <span class="step-label">图源配置</span>
         </div>
-        <div class="step-line"></div>
+        <div class="step-line completed"></div>
         <div class="step active">
           <div class="step-dot">2</div>
           <span class="step-label">场景编辑</span>
@@ -171,11 +171,12 @@ defineEmits<{
   display: flex;
   align-items: center;
   gap: 8px;
+  transition: all 0.3s ease;
 }
 
 .step-dot {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: var(--border-color);
   color: var(--text-color-secondary);
@@ -184,32 +185,73 @@ defineEmits<{
   justify-content: center;
   font-size: 12px;
   font-weight: 600;
+  transition: all 0.3s ease;
+  border: 2px solid transparent;
 }
 
 .step.active .step-dot {
   background: var(--primary-color);
   color: #fff;
+  box-shadow: 0 0 12px rgba(23, 112, 229, 0.5), 0 0 24px rgba(23, 112, 229, 0.3);
+  border-color: rgba(77, 163, 255, 0.5);
+  animation: pulse-glow 2s ease-in-out infinite;
 }
 
 .step.completed .step-dot {
-  background: var(--success-color, #67c23a);
+  background: var(--success-color, #36B35E);
   color: #fff;
+  box-shadow: 0 0 8px rgba(54, 179, 94, 0.4);
+  border-color: rgba(54, 179, 94, 0.3);
 }
 
 .step-label {
   font-size: 13px;
   color: var(--text-color-secondary);
+  transition: all 0.3s ease;
 }
 
 .step.active .step-label {
   color: var(--primary-color);
+  font-weight: 600;
+  text-shadow: 0 0 8px rgba(23, 112, 229, 0.3);
+}
+
+.step.completed .step-label {
+  color: var(--success-color, #36B35E);
   font-weight: 500;
 }
 
 .step-line {
-  width: 40px;
+  width: 48px;
   height: 2px;
   background: var(--border-color);
+  position: relative;
+  overflow: hidden;
+  border-radius: 1px;
+}
+
+.step-line::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, var(--success-color, #36B35E), var(--primary-color));
+  transition: width 0.5s ease;
+}
+
+.step-line.completed::after {
+  width: 100%;
+}
+
+@keyframes pulse-glow {
+  0%, 100% {
+    box-shadow: 0 0 12px rgba(23, 112, 229, 0.5), 0 0 24px rgba(23, 112, 229, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 16px rgba(23, 112, 229, 0.7), 0 0 32px rgba(23, 112, 229, 0.4);
+  }
 }
 
 .settings-btn {

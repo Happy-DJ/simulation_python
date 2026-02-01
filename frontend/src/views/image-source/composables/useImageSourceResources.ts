@@ -100,7 +100,7 @@ export function useImageSourceResources() {
 
   const rectCfg = (r: ResourceItem): Record<string, unknown> => {
     const rootStyles = getComputedStyle(document.documentElement)
-    const primaryColor = rootStyles.getPropertyValue('--primary-color').trim() || '#1890FF'
+    const primaryColor = rootStyles.getPropertyValue('--primary-color').trim() || '#1770E5'
     const borderColor = rootStyles.getPropertyValue('--border-color').trim() || '#475569'
     const cardBg = rootStyles.getPropertyValue('--card-bg').trim() || '#1E293B'
     
@@ -175,7 +175,7 @@ export function useImageSourceResources() {
 
   const dropletCfg = (res: ResourceItem): Record<string, unknown> => {
     const rootStyles = getComputedStyle(document.documentElement)
-    const primaryColor = rootStyles.getPropertyValue('--primary-color').trim() || '#1890FF'
+    const primaryColor = rootStyles.getPropertyValue('--primary-color').trim() || '#1770E5'
     const borderColor = rootStyles.getPropertyValue('--border-color').trim() || '#475569'
     
     const isSelected = selectedRes.value?.id === res.id
@@ -198,7 +198,7 @@ export function useImageSourceResources() {
 
   const iconCfg = (res: ResourceItem): Record<string, unknown> => {
     const rootStyles = getComputedStyle(document.documentElement)
-    const successColor = rootStyles.getPropertyValue('--success-color').trim() || '#52C41A'
+    const successColor = rootStyles.getPropertyValue('--success-color').trim() || '#36B35E'
     const color = (res.properties?.iconColor as string) ?? successColor
     const img = getIconImage(res.type, color)
     const scaleVal = (res.properties?.iconScale as number) ?? 1

@@ -100,11 +100,7 @@
     <input ref="runwayBgInput" type="file" accept="image/*" style="display: none" @change="onRunwayBgFile" />
 
     <!-- Create Dialog -->
-    <ImageSourceDialogs
-      v-model:create-dialog="createDialog"
-      :form="form"
-      @create-source="handleCreateSource"
-    />
+    <ImageSourceDialogs v-model:create-dialog="createDialog" :form="form" @create-source="handleCreateSource" />
   </div>
 </template>
 
@@ -187,16 +183,7 @@ const isPanReady = ref(false)
 const isPanning = ref(false)
 const lastPanPosition = ref<{ x: number; y: number } | null>(null)
 
-const {
-  stageCfg,
-  bgImage,
-  bgConfig,
-  updateStageSize,
-  zoom,
-  resetZoom,
-  onWheel,
-  updateCursorState
-} = useImageSourceCanvas({
+const { stageCfg, bgImage, bgConfig, updateStageSize, zoom, resetZoom, onWheel, updateCursorState } = useImageSourceCanvas({
   konvaWrap,
   stageRef,
   drawMode,
@@ -239,14 +226,7 @@ const {
 const fileInput = ref<HTMLInputElement | null>(null)
 const runwayBgInput = ref<HTMLInputElement | null>(null)
 
-const {
-  loadBg,
-  triggerUpload,
-  onFile,
-  triggerRunwayBgUpload,
-  onRunwayBgFile,
-  clearRunwayBgImage
-} = useImageSourceInputs({
+const { loadBg, triggerUpload, onFile, triggerRunwayBgUpload, onRunwayBgFile, clearRunwayBgImage } = useImageSourceInputs({
   fileInput,
   runwayBgInput,
   bgImage,
@@ -312,10 +292,7 @@ const existingTags = computed(() => {
 
 const isEndpoint = computed(() => {
   if (!selectedPath.value || selectedPointIndex.value === null) return false
-  return (
-    selectedPointIndex.value === 0 ||
-    selectedPointIndex.value === selectedPath.value.points.length - 1
-  )
+  return selectedPointIndex.value === 0 || selectedPointIndex.value === selectedPath.value.points.length - 1
 })
 
 const previewResource = computed(() => {
@@ -371,14 +348,14 @@ const handleSelectSource = async (id: string) => {
     // Sync data to view
     viewResources.value = JSON.parse(JSON.stringify(dataResources.value))
     viewPaths.value = JSON.parse(JSON.stringify(dataPaths.value))
-    
+
     // Update stage
     stageCfg.scaleX = res.scale
     stageCfg.scaleY = res.scale
     stageCfg.x = res.offsetX
     stageCfg.y = res.offsetY
     updateStageSize()
-    
+
     // Load BG
     if (res.backgroundImage) {
       await loadBg(res.backgroundImage)
@@ -392,7 +369,7 @@ const handleSave = async () => {
   // Sync view to data
   dataResources.value = viewResources.value
   dataPaths.value = viewPaths.value
-  
+
   const state = {
     scaleX: stageCfg.scaleX,
     x: stageCfg.x,
@@ -460,12 +437,7 @@ const onDrop = (e: DragEvent) => {
 
   stage.setPointersPositions(e)
   const rect = stage.container().getBoundingClientRect()
-  if (
-    e.clientX < rect.left ||
-    e.clientX > rect.right ||
-    e.clientY < rect.top ||
-    e.clientY > rect.bottom
-  ) {
+  if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) {
     dragPosition.value = null
     return
   }
@@ -497,12 +469,7 @@ const onDragOver = (e: DragEvent) => {
 
   stage.setPointersPositions(e)
   const rect = stage.container().getBoundingClientRect()
-  if (
-    e.clientX < rect.left ||
-    e.clientX > rect.right ||
-    e.clientY < rect.top ||
-    e.clientY > rect.bottom
-  ) {
+  if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) {
     dragPosition.value = null
     return
   }
@@ -533,7 +500,7 @@ const onStagePointerDown = (evt: any) => {
     updateCursorState()
     return
   }
-  
+
   const targetName = evt.target?.className || evt.target?.getClassName?.() || ''
   const isBlank = evt.target === stage || targetName === 'Layer'
   if (isBlank && drawMode.value === 'select') {
@@ -543,21 +510,21 @@ const onStagePointerDown = (evt: any) => {
   }
 
   if (evt?.evt?.detail > 1) return
-  
+
   const point = getStagePointerWorld(stage)
   if (point) {
     lastPointer.value = point
   }
-  
+
   if (drawMode.value !== 'path') return
   if (!selectedPath.value) {
     createPath()
   }
   if (!point || !selectedPath.value) return
-  
+
   const prev = selectedPath.value.points[selectedPath.value.points.length - 1] || null
   const next = { x: point.x, y: point.y }
-  
+
   if (prev) {
     const dx = next.x - prev.x
     const dy = next.y - prev.y
@@ -586,17 +553,17 @@ const onStagePointerMove = (evt: any) => {
     lastPanPosition.value = { x: pos.x, y: pos.y }
     return
   }
-  
+
   if (isPanReady.value) return
-  
+
   const point = getStagePointerWorld(stage)
   if (point) {
     lastPointer.value = point
   }
-  
+
   if (drawMode.value !== 'path' || !selectedPath.value) return
   if (!point || selectedPath.value.points.length === 0) return
-  
+
   const last = selectedPath.value.points[selectedPath.value.points.length - 1]
   if (!last.controlPoint2) {
     last.controlPoint2 = { x: point.x, y: point.y }
@@ -663,7 +630,7 @@ onMounted(() => {
   if (konvaWrap.value) {
     konvaWrap.value.addEventListener('wheel', onWheel)
   }
-  
+
   // Also watch for konvaWrap changes if it's null initially
   const stopWatch = watch(konvaWrap, (el) => {
     if (el) {
@@ -688,7 +655,7 @@ onUnmounted(() => {
 .image-source-page {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: 100%;
   background-color: var(--app-bg-color);
 }
 
