@@ -19,7 +19,17 @@
           >
             <div class="source-option">
               <span class="source-option-name">{{ source.name }}</span>
-              <span class="source-option-time">{{ formatTime(source.updatedAt) }}</span>
+              <div class="source-option-actions">
+                <span class="source-option-time">{{ formatTime(source.updatedAt) }}</span>
+                <el-button
+                  class="delete-btn"
+                  type="danger"
+                  :icon="Delete"
+                  circle
+                  size="small"
+                  @click="handleDelete(source, $event)"
+                />
+              </div>
             </div>
           </el-option>
         </el-select>
@@ -58,7 +68,10 @@
 </template>
 
 <script setup lang="ts">
-import { Plus, Check, ArrowRight } from '@element-plus/icons-vue'
+import { Plus, Check, ArrowRight, Delete } from '@element-plus/icons-vue'
+import { ElMessageBox, ElMessage } from 'element-plus'
+import { useImageSourceStore } from '@/stores/imageSource'
+import type { ImageSourceItem } from '@/types'
 
 defineProps<{
   currentSourceId: string
@@ -66,12 +79,46 @@ defineProps<{
   formatTime: (time?: string) => string
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   'select-source': [id: string]
   'open-create': []
   'save-source': []
   'go-next': []
 }>()
+
+const imageStore = useImageSourceStore()
+
+const handleDelete = async (source: { id: string; name: string }, event: Event) => {
+  event.stopPropagation()
+  
+  try {
+    await ElMessageBox.confirm(
+      `确定删除图源 "${source.name}"?`,
+      '确认删除',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning',
+      }
+    )
+    
+    await imageStore.deleteImageSource(source.id)
+    ElMessage.success('删除成功')
+    
+    // Auto-select next source or clear selection if deleted current source
+    if (imageStore.imageSources.length > 0) {
+      const nextSource = imageStore.imageSources[0]
+      emit('select-source', nextSource.id)
+    } else {
+      emit('select-source', '')
+    }
+  } catch (error) {
+    // User cancelled deletion
+    if (error !== 'cancel') {
+      ElMessage.error('删除失败')
+    }
+  }
+}
 </script>
 
 <style scoped lang="scss">
@@ -125,11 +172,27 @@ defineEmits<{
 .source-option-name {
   font-size: 13px;
   color: var(--text-color);
+  flex: 1;
+}
+
+.source-option-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .source-option-time {
   font-size: 11px;
   color: var(--text-color-secondary);
+}
+
+.delete-btn {
+  opacity: 0.6;
+  transition: opacity 0.2s;
+  
+  &:hover {
+    opacity: 1;
+  }
 }
 
 .add-source-btn {
