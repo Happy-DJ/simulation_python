@@ -121,6 +121,9 @@ class ScenarioUpdate(BaseModel):
     description: Optional[str] = None
     imageSourceId: Optional[str] = None
     config: Optional[ScenarioConfig] = None
+    # 独立的流程数据字段，用于单独更新流程而不需要传递完整config
+    initFlow: Optional[List[Dict[str, Any]]] = None
+    simFlow: Optional[List[Dict[str, Any]]] = None
 
 
 class ScenarioResponse(BaseModel):

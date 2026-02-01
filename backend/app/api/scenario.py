@@ -187,6 +187,15 @@ async def update_scenario(
     
     if data.config is not None:
         scenario.config = json.dumps(data.config.model_dump())
+    
+    # 处理独立的流程数据更新（initFlow/simFlow）
+    if data.initFlow is not None or data.simFlow is not None:
+        current_config = json.loads(scenario.config) if scenario.config else {}
+        if data.initFlow is not None:
+            current_config["initFlow"] = data.initFlow
+        if data.simFlow is not None:
+            current_config["simFlow"] = data.simFlow
+        scenario.config = json.dumps(current_config, ensure_ascii=False)
 
     await db.flush()
 
