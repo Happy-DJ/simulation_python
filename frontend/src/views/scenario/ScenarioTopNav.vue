@@ -90,6 +90,7 @@ defineEmits<{
 </script>
 
 <style scoped lang="scss">
+/* Top Navigation Bar - 与图源管理保持一致 */
 .top-nav-bar {
   display: flex;
   align-items: center;
@@ -99,13 +100,12 @@ defineEmits<{
   background: var(--header-bg);
   border-bottom: 1px solid var(--border-color);
   flex-shrink: 0;
-  z-index: 100;
 }
 
 .nav-left {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
 }
 
 .back-btn {
@@ -132,12 +132,16 @@ defineEmits<{
 }
 
 .scenario-dropdown {
-  width: 220px;
+  width: 280px;
+}
+
+.scenario-dropdown :deep(.el-input__wrapper) {
+  background: var(--card-bg);
+  border-color: var(--border-color);
 }
 
 .add-scenario-btn {
   padding: 8px;
-  height: 32px;
 }
 
 .scenario-option {
@@ -148,12 +152,9 @@ defineEmits<{
 }
 
 .scenario-option-name {
-  font-weight: 500;
+  font-size: 13px;
   color: var(--text-color);
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 1;
 }
 
 .scenario-option-time {
@@ -171,12 +172,11 @@ defineEmits<{
   display: flex;
   align-items: center;
   gap: 8px;
-  transition: all 0.3s ease;
 }
 
 .step-dot {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: var(--border-color);
   color: var(--text-color-secondary);
@@ -185,35 +185,26 @@ defineEmits<{
   justify-content: center;
   font-size: 12px;
   font-weight: 600;
-  transition: all 0.3s ease;
-  border: 2px solid transparent;
 }
 
 .step.active .step-dot {
   background: var(--primary-color);
   color: #fff;
-  box-shadow: 0 0 12px rgba(23, 112, 229, 0.5), 0 0 24px rgba(23, 112, 229, 0.3);
-  border-color: rgba(77, 163, 255, 0.5);
-  animation: pulse-glow 2s ease-in-out infinite;
 }
 
 .step.completed .step-dot {
   background: var(--success-color, #36B35E);
   color: #fff;
-  box-shadow: 0 0 8px rgba(54, 179, 94, 0.4);
-  border-color: rgba(54, 179, 94, 0.3);
 }
 
 .step-label {
   font-size: 13px;
   color: var(--text-color-secondary);
-  transition: all 0.3s ease;
 }
 
 .step.active .step-label {
   color: var(--primary-color);
-  font-weight: 600;
-  text-shadow: 0 0 8px rgba(23, 112, 229, 0.3);
+  font-weight: 500;
 }
 
 .step.completed .step-label {
@@ -222,36 +213,13 @@ defineEmits<{
 }
 
 .step-line {
-  width: 48px;
+  width: 40px;
   height: 2px;
   background: var(--border-color);
-  position: relative;
-  overflow: hidden;
-  border-radius: 1px;
 }
 
-.step-line::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 100%;
-  width: 0;
-  background: linear-gradient(90deg, var(--success-color, #36B35E), var(--primary-color));
-  transition: width 0.5s ease;
-}
-
-.step-line.completed::after {
-  width: 100%;
-}
-
-@keyframes pulse-glow {
-  0%, 100% {
-    box-shadow: 0 0 12px rgba(23, 112, 229, 0.5), 0 0 24px rgba(23, 112, 229, 0.3);
-  }
-  50% {
-    box-shadow: 0 0 16px rgba(23, 112, 229, 0.7), 0 0 32px rgba(23, 112, 229, 0.4);
-  }
+.step-line.completed {
+  background: var(--success-color, #36B35E);
 }
 
 .settings-btn {

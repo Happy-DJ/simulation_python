@@ -13,8 +13,9 @@ import {
   PictureFilled
 } from '@element-plus/icons-vue'
 import { Split } from 'lucide-vue-next'
+import type { VueIconComponent, ComponentItem } from '@/types'
 
-export const iconMap: Record<string, any> = {
+export const iconMap: Record<string, VueIconComponent> = {
   flight_data_source: Document,
   csv_data_source: DataLine,
   static_data: Document,
@@ -62,10 +63,10 @@ export const iconMap: Record<string, any> = {
   Zap: Monitor
 }
 
-export const getIconForType = (type: string, components: any[]) => {
+export const getIconForType = (type: string, components: ComponentItem[]): VueIconComponent => {
   const compIcon = components.find((comp) => comp.id === type)?.icon
   if (compIcon && compIcon in iconMap) {
-    return iconMap[compIcon as keyof typeof iconMap]
+    return iconMap[compIcon]
   }
   return iconMap[type] || Collection
 }

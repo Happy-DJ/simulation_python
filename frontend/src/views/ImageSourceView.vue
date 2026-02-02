@@ -9,6 +9,7 @@
       @open-create="openCreate"
       @save-source="handleSave"
       @go-next="router.push('/scenario')"
+      @open-settings="settingsDialogVisible = true"
     />
 
     <!-- Main Content Area -->
@@ -77,14 +78,12 @@
     <!-- Property Drawer (Right) -->
     <ImageSourcePropertyDrawer
       v-model:visible="showPropertyDrawer"
-      v-model:property-tab="propertyTab"
       :selected-res="selectedRes"
       :selected-path="selectedPath"
       :selected-point="selectedPoint"
       :selected-point-index="selectedPointIndex"
       :existing-tags="existingTags"
       :is-endpoint="isEndpoint"
-      :stage-cfg="stageCfg"
       :extra-props="extraProps"
       @delete-res="deleteRes"
       @delete-path="deleteSelectedPath"
@@ -101,6 +100,14 @@
 
     <!-- Create Dialog -->
     <ImageSourceDialogs v-model:create-dialog="createDialog" :form="form" @create-source="handleCreateSource" />
+
+    <!-- Settings Dialog -->
+    <ImageSourceSettingsDialog
+      v-model:visible="settingsDialogVisible"
+      :settings="canvasSettings"
+      @save="handleSaveSettings"
+      @reset="handleResetSettings"
+    />
   </div>
 </template>
 
@@ -108,8 +115,7 @@
 import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Flag, Plane, DoorOpen, RectangleHorizontal } from 'lucide-vue-next'
-import * as LucideIcons from 'lucide-vue-next'
+import { Box, Flag, Plane, DoorOpen, RectangleHorizontal } from 'lucide-vue-next'
 
 // Subcomponents
 import ImageSourceTopNav from './image-source/ImageSourceTopNav.vue'
@@ -117,6 +123,8 @@ import ImageSourceResourcePanel from './image-source/ImageSourceResourcePanel.vu
 import ImageSourceCanvas from './image-source/ImageSourceCanvas.vue'
 import ImageSourcePropertyDrawer from './image-source/ImageSourcePropertyDrawer.vue'
 import ImageSourceDialogs from './image-source/ImageSourceDialogs.vue'
+import ImageSourceSettingsDialog from './image-source/ImageSourceSettingsDialog.vue'
+import type { CanvasSettings } from './image-source/ImageSourceSettingsDialog.vue'
 
 // Composables
 import { useImageSourceData } from './image-source/composables/useImageSourceData'
@@ -125,17 +133,19 @@ import { useImageSourceResources } from './image-source/composables/useImageSour
 import { useImageSourcePaths } from './image-source/composables/useImageSourcePaths'
 import { useImageSourceInputs } from './image-source/composables/useImageSourceInputs'
 
-import type { ResourceItem } from '@/types'
+import type { PathItem, PathPoint, ResourceItem, VueIconComponent } from '@/types'
 import api from '@/api'
 
 const router = useRouter()
 
 // Refs for template
+import type { KonvaStageRef, KonvaStageRuntime, KonvaStageEvent, KonvaPathLineClickEvent } from '@/types'
+
 const canvasComponentRef = ref<{
   konvaWrap?: HTMLElement | null
-  stageRef?: any
-  transformerRef?: any
-  getResNode?: (id: string) => any
+  stageRef?: KonvaStageRef
+  transformerRef?: unknown
+  getResNode?: (id: string) => unknown
 } | null>(null)
 // Extract internal refs from canvas component after mount, but we need to pass refs TO composables
 // Actually, useImageSourceCanvas expects refs to be passed in.
@@ -146,6 +156,12 @@ const canvasComponentRef = ref<{
 
 const konvaWrap = computed(() => canvasComponentRef.value?.konvaWrap)
 const stageRef = computed(() => canvasComponentRef.value?.stageRef)
+
+// Stage readiness check - ensures stage is mounted and accessible
+const isStageReady = computed(() => {
+  const stage = stageRef.value?.getStage?.()
+  return !!stage
+})
 
 // ================== Composables ==================
 
@@ -200,17 +216,14 @@ const {
   paths: viewPaths,
   selectedPathId,
   selectedPointIndex,
-  hoveringPointIndex,
   selectedPath,
   selectedPoint,
-  flattenPathPoints,
   pathLineCfg,
   previewLineConfig,
   pointCfg,
   handleLineCfg,
   handleDotCfg,
   onPathLineClick,
-  selectPath,
   selectPoint,
   onPointHover,
   onPointDragEnd,
@@ -246,9 +259,17 @@ const { loadBg, triggerUpload, onFile, triggerRunwayBgUpload, onRunwayBgFile, cl
 
 const resourcePanelVisible = ref(true)
 const activeCollapseNames = ref(['facilities', 'terminal'])
-const propertyTab = ref<'basic' | 'advanced'>('basic')
 const createDialog = ref(false)
+const settingsDialogVisible = ref(false)
 const form = reactive({ name: '', description: '' })
+
+// Canvas settings with defaults
+const DEFAULT_CANVAS_WIDTH = 1920
+const DEFAULT_CANVAS_HEIGHT = 1080
+const canvasSettings = reactive<CanvasSettings>({
+  width: DEFAULT_CANVAS_WIDTH,
+  height: DEFAULT_CANVAS_HEIGHT
+})
 const dragType = ref<string | null>(null)
 const dragPosition = ref<{ x: number; y: number } | null>(null)
 
@@ -264,11 +285,25 @@ const hardcodedTerminalResources = [
 ]
 
 // Dynamic resources from API
-const dynamicResources = ref<ResourceItem[]>([])
+interface DynamicResource {
+  id: string
+  name: string
+  icon?: string
+  type?: string
+}
+const dynamicResources = ref<DynamicResource[]>([])
+
+const lucideIconMap: Record<string, VueIconComponent> = {
+  Box,
+  Flag,
+  Plane,
+  DoorOpen,
+  RectangleHorizontal
+}
 
 // Helper function to map icon string to Vue component
-const getIcon = (iconName: string) => {
-  return (LucideIcons as any)[iconName] || LucideIcons.Box
+const getIcon = (iconName: string): VueIconComponent => {
+  return lucideIconMap[iconName] || Box
 }
 
 // Merged resources (hardcoded + dynamic)
@@ -282,7 +317,7 @@ const runwayResources = computed(() => {
     .map(r => ({
       id: r.id,
       name: r.name,
-      icon: getIcon(r.icon as string)
+      icon: getIcon(r.icon || 'Box')
     }))
   return [...hardcodedRunwayResources, ...dynamic]
 })
@@ -297,7 +332,7 @@ const terminalResources = computed(() => {
     .map(r => ({
       id: r.id,
       name: r.name,
-      icon: getIcon(r.icon as string)
+      icon: getIcon(r.icon || 'Box')
     }))
   return [...hardcodedTerminalResources, ...dynamic]
 })
@@ -307,7 +342,7 @@ const fetchImageSourceComponents = async () => {
   try {
     const res = await api.get('/api/components?type=image_source')
     if (res && Array.isArray(res)) {
-      dynamicResources.value = res.map((comp: any) => ({
+      dynamicResources.value = res.map((comp: { code: string; name: string; icon?: string }) => ({
         id: comp.code,
         name: comp.name,
         icon: comp.icon
@@ -389,10 +424,11 @@ const extraProps = (type: string) => {
   return props[type] || []
 }
 
-const getStagePointerWorld = (stage?: { getPointerPosition?: () => { x: number; y: number } | null; position?: () => { x: number; y: number } }) => {
-  const pos = stage?.getPointerPosition?.()
+const getStagePointerWorld = (stage: unknown) => {
+  const s = stage as KonvaStageRuntime | undefined
+  const pos = s?.getPointerPosition?.()
   if (!pos) return null
-  const stagePos = stage?.position?.() || { x: stageCfg.x, y: stageCfg.y }
+  const stagePos = s?.position?.() || { x: stageCfg.x, y: stageCfg.y }
   return {
     x: (pos.x - stagePos.x) / stageCfg.scaleX,
     y: (pos.y - stagePos.y) / stageCfg.scaleY
@@ -459,11 +495,33 @@ const handleCreateSource = async () => {
   }
 }
 
+watch(createDialog, (isOpen) => {
+  if (isOpen) return
+  form.name = ''
+  form.description = ''
+})
+
+// Settings handlers
+const handleSaveSettings = (settings: CanvasSettings) => {
+  canvasSettings.width = settings.width
+  canvasSettings.height = settings.height
+  // Update stage size based on new canvas settings
+  updateStageSize()
+  ElMessage.success('画布设置已保存')
+}
+
+const handleResetSettings = () => {
+  canvasSettings.width = DEFAULT_CANVAS_WIDTH
+  canvasSettings.height = DEFAULT_CANVAS_HEIGHT
+  updateStageSize()
+  ElMessage.success('已恢复默认设置')
+}
+
 const handleSelectResource = (res: ResourceItem) => {
   selectRes(res, clearPathSelection)
 }
 
-const handlePathLineClick = (evt: any, path: any) => {
+const handlePathLineClick = (evt: KonvaPathLineClickEvent, path: PathItem) => {
   onPathLineClick(evt, path, getStagePointerWorld, clearResourceSelection)
 }
 
@@ -485,6 +543,14 @@ const onPanelDragEnd = () => {
 const onDrop = (e: DragEvent) => {
   if (!dragType.value || drawMode.value === 'path') {
     dragPosition.value = null
+    return
+  }
+
+  // Check stage readiness
+  if (!isStageReady.value) {
+    console.warn('[ImageSourceView] Drop failed: Stage not ready')
+    dragPosition.value = null
+    dragType.value = null
     return
   }
 
@@ -523,6 +589,10 @@ const onDrop = (e: DragEvent) => {
 
 const onDragOver = (e: DragEvent) => {
   if (!dragType.value) return
+  
+  // Check stage readiness
+  if (!isStageReady.value) return
+  
   const stage = stageRef.value?.getStage()
   if (!stage) return
 
@@ -547,7 +617,7 @@ const onDragLeave = () => {
 }
 
 // Stage Events
-const onStagePointerDown = (evt: any) => {
+const onStagePointerDown = (evt: KonvaStageEvent) => {
   const stage = evt.target.getStage()
   if (isPanReady.value) {
     selectedRes.value = null
@@ -561,14 +631,14 @@ const onStagePointerDown = (evt: any) => {
   }
 
   const targetName = evt.target?.className || evt.target?.getClassName?.() || ''
-  const isBlank = evt.target === stage || targetName === 'Layer'
+  const isBlank = targetName === 'Stage' || targetName === 'Layer'
   if (isBlank && drawMode.value === 'select') {
     selectedRes.value = null
     selectedPathId.value = null
     selectedPointIndex.value = null
   }
 
-  if (evt?.evt?.detail > 1) return
+  if ((evt.evt?.detail ?? 0) > 1) return
 
   const point = getStagePointerWorld(stage)
   if (point) {
@@ -582,21 +652,20 @@ const onStagePointerDown = (evt: any) => {
   if (!point || !selectedPath.value) return
 
   const prev = selectedPath.value.points[selectedPath.value.points.length - 1] || null
-  const next = { x: point.x, y: point.y }
+  const next: PathPoint = { x: point.x, y: point.y, tags: [] }
 
   if (prev) {
     const dx = next.x - prev.x
     const dy = next.y - prev.y
     const ratio = 0.25
     prev.controlPoint2 = { x: prev.x + dx * ratio, y: prev.y + dy * ratio }
-    // @ts-ignore
     next.controlPoint1 = { x: next.x - dx * ratio, y: next.y - dy * ratio }
   }
   selectedPath.value.points.push(next)
   selectedPointIndex.value = selectedPath.value.points.length - 1
 }
 
-const onStagePointerMove = (evt: any) => {
+const onStagePointerMove = (evt: KonvaStageEvent) => {
   const stage = evt.target.getStage()
   if (isPanReady.value && isPanning.value) {
     const pos = stage?.getPointerPosition?.()
@@ -674,6 +743,29 @@ const handleKeyup = (e: KeyboardEvent) => {
   }
 }
 
+// Transformer attachment for runway resize
+watch(selectedRes, (newRes) => {
+  // Wait for next tick to ensure canvas refs are available
+  setTimeout(() => {
+    const transformerRef = canvasComponentRef.value?.transformerRef as { getNode?: () => { nodes: (nodes: unknown[]) => void; getLayer?: () => { batchDraw: () => void } | null } } | null
+    const transformer = transformerRef?.getNode?.()
+    if (!transformer) return
+
+    if (newRes && newRes.type === 'runway') {
+      const nodeRef = canvasComponentRef.value?.getResNode?.(newRes.id) as { getNode?: () => unknown } | undefined
+      const node = nodeRef?.getNode?.()
+      if (node) {
+        transformer.nodes([node])
+      } else {
+        transformer.nodes([])
+      }
+    } else {
+      transformer.nodes([])
+    }
+    transformer.getLayer?.()?.batchDraw()
+  }, 0)
+}, { immediate: true })
+
 // Lifecycle
 onMounted(async () => {
   // Fetch dynamic resources first
@@ -693,14 +785,47 @@ onMounted(async () => {
     konvaWrap.value.addEventListener('wheel', onWheel)
   }
 
-  // Also watch for konvaWrap changes if it's null initially
-  const stopWatch = watch(konvaWrap, (el) => {
+  // Watch for konvaWrap changes if it's null initially
+  // Use flush: 'post' to ensure DOM is updated before measuring
+  const stopKonvaWatch = watch(konvaWrap, (el) => {
     if (el) {
       el.addEventListener('wheel', onWheel)
-      updateStageSize()
-      stopWatch()
+      stopKonvaWatch()
     }
-  })
+  }, { flush: 'post' })
+
+  // CRITICAL: Wait for vue-konva stage to be fully initialized
+  // This fixes the drag-drop failure after page refresh
+  // The stage needs time to mount internally after defineExpose
+  let stopStageWatch: (() => void) | null = null
+  stopStageWatch = watch(
+    isStageReady,
+    (ready) => {
+      if (ready) {
+        // Stage is now ready, update size and stop watching
+        nextTick(() => {
+          requestAnimationFrame(() => {
+            updateStageSize()
+          })
+        })
+        stopStageWatch?.()
+      }
+    },
+    { immediate: true, flush: 'post' }
+  )
+
+  // Fallback: If stage doesn't become ready within 3 seconds, force update
+  // This handles edge cases where reactivity might not trigger
+  setTimeout(() => {
+    if (!isStageReady.value) {
+      console.warn('[ImageSourceView] Stage initialization timeout, forcing update')
+      // Force reactivity by accessing the ref chain (void to suppress unused warning)
+      void canvasComponentRef.value?.stageRef?.getStage?.()
+      nextTick(() => {
+        updateStageSize()
+      })
+    }
+  }, 3000)
 })
 
 onUnmounted(() => {

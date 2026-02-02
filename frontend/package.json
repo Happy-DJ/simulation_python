@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "lint": "eslint --ext .ts,.vue src"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.18.0",
@@ -35,10 +36,15 @@
   },
   "devDependencies": {
     "@types/node": "^20.11.5",
+    "@typescript-eslint/eslint-plugin": "^7.18.0",
+    "@typescript-eslint/parser": "^7.18.0",
     "@vitejs/plugin-vue": "^5.0.3",
+    "eslint": "^8.57.0",
+    "eslint-plugin-vue": "^9.24.0",
     "sass": "^1.70.0",
     "typescript": "^5.3.3",
     "vite": "^5.0.11",
-    "vue-tsc": "^1.8.27"
+    "vue-eslint-parser": "^9.4.2",
+    "vue-tsc": "^3.2.4"
   }
 }

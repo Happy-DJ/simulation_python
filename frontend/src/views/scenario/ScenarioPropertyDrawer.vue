@@ -56,7 +56,7 @@
                   
                   <template v-if="prop.name === 'globalInputs'">
                     <el-form-item :label="prop.label || '全局输入'">
-                        <div v-for="(input, idx) in node.properties[prop.name] || []" :key="idx" class="global-input-item">
+                        <div v-for="(_input, idx) in node.properties[prop.name] || []" :key="idx" class="global-input-item">
                           <el-input v-model="node.properties[prop.name][idx]" placeholder="输入Key" />
                           <el-button type="danger" link @click="node.properties[prop.name].splice(idx, 1)"><el-icon><Delete /></el-icon></el-button>
                         </div>
@@ -94,16 +94,16 @@
                             :key="idx"
                             class="condition-item"
                             draggable="true"
-                            @dragstart="$emit('conditionDragStart', $event, idx)"
+                            @dragstart="$emit('conditionDragStart', $event, Number(idx))"
                             @dragover.prevent
-                            @drop="$emit('conditionDrop', $event, idx)"
+                            @drop="$emit('conditionDrop', $event, Number(idx))"
                           >
                             <div class="condition-header">
                               <div class="condition-drag-handle">
                                 <el-icon><Rank /></el-icon>
                               </div>
-                              <span class="condition-index">条件 {{ idx + 1 }}</span>
-                              <el-button type="danger" text size="small" @click="$emit('removeCondition', idx)">
+                              <span class="condition-index">条件 {{ Number(idx) + 1 }}</span>
+                              <el-button type="danger" text size="small" @click="$emit('removeCondition', Number(idx))">
                                 <el-icon><Delete /></el-icon>
                               </el-button>
                             </div>
@@ -144,7 +144,7 @@
                                     <el-icon class="ml-1 text-primary cursor-help"><InfoFilled /></el-icon>
                                   </el-tooltip>
                                 </template>
-                                <el-input v-model="cond.output" :placeholder="`onCondition_${idx + 1}`">
+                                <el-input v-model="cond.output" :placeholder="`onCondition_${Number(idx) + 1}`">
                                   <template #prefix><span class="output-prefix">on</span></template>
                                 </el-input>
                                 <div class="field-hint">端口名将自动补全 'on' 前缀</div>
@@ -304,7 +304,7 @@ const emit = defineEmits<{
   (e: 'updateEdge'): void
   (e: 'delete'): void
   (e: 'close'): void
-  (e: 'openCodeEditor', key: string, idx: number, target: string): void
+  (e: 'openCodeEditor', key: string, idx: number, target: 'hook' | 'prop'): void
   (e: 'addCondition'): void
   (e: 'removeCondition', idx: number): void
   (e: 'conditionDragStart', evt: DragEvent, idx: number): void

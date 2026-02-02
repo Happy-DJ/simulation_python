@@ -11,7 +11,7 @@
     <template #header>
       <div class="editor-header">
         <span class="editor-title">
-          代码编辑 - {{ hook && target === 'hook' ? hookList.find((h: any) => h.key === hook.type)?.label : (target === 'prop' ? '属性编辑' : '') }}
+          代码编辑 - {{ editorTitle }}
         </span>
         <el-select
           :model-value="language"
@@ -60,7 +60,7 @@ const props = defineProps<{
   language: string
   hook: { type: string; index: number } | null
   target: 'hook' | 'prop'
-  hookList: any[]
+  hookList: Array<{ key: string; label: string }>
 }>()
 
 const emit = defineEmits<{
@@ -69,6 +69,14 @@ const emit = defineEmits<{
   (e: 'update:language', val: string): void
   (e: 'save'): void
 }>()
+
+const editorTitle = computed(() => {
+  if (props.hook && props.target === 'hook') {
+    const found = props.hookList.find(h => h.key === props.hook?.type)
+    return found?.label ?? ''
+  }
+  return props.target === 'prop' ? '属性编辑' : ''
+})
 
 const languageOptions = [
   { label: 'Java', value: 'java' },

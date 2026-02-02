@@ -30,7 +30,7 @@
           :flow-mode="flowMode"
           :canvas-scale="canvasScale"
           :cursor-position="cursorPosition"
-          :flow-id="flowId"
+          :flow-id="flowId ?? ''"
           :teleport-component="TeleportContainer"
           @switch-flow="switchFlowMode"
           @zoom="zoom"
@@ -110,6 +110,7 @@ import { onMounted, onUnmounted, ref, watch, computed, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useScenarioStore } from '@/stores/scenario'
 import { useImageSourceStore } from '@/stores/imageSource'
+import type { ComponentItem } from '@/types'
 import { useScenarioData } from './scenario/composables/useScenarioData'
 import { useLogicFlow } from './scenario/composables/useLogicFlow'
 import { useScenarioEditor } from './scenario/composables/useScenarioEditor'
@@ -168,7 +169,6 @@ const {
   switchFlowMode,
   zoom,
   resetZoom,
-  refreshCanvas,
   applySettings,
   cleanupThemeObserver
 } = useLogicFlow({
@@ -186,7 +186,6 @@ const editor = useScenarioEditor(lfInstance, components)
 const {
   selectedNode,
   selectedEdge,
-  isDeleteConfirming,
   edgeOutputPort,
   cachedEdgeOutputOptions,
   cachedEdgeInputOptions,
@@ -197,7 +196,6 @@ const {
   editingCode,
   editorLanguage,
   showPropertyDrawer,
-  availableDataNodes,
   isEdgeFromCondition,
   conditionEdgeLabel,
   hookList,
@@ -215,7 +213,6 @@ const {
 } = editor
 
 const {
-  dragGhost,
   ghostIcon,
   ghostText,
   onDragStart,
@@ -243,8 +240,8 @@ const categoryLabelMap: Record<string, string> = {
 }
 
 const componentCategories = computed(() => {
-  const categorySet = new Set(components.value.map((item) => item.category))
-  const categories = Array.from(categorySet).map((key) => ({
+  const categorySet = new Set(components.value.map((item) => item.categoryId || ''))
+  const categories = Array.from(categorySet).filter(Boolean).map((key) => ({
     key,
     label: categoryLabelMap[key] || key,
     color: categoryColorMap[key] || 'rgba(24, 144, 255, 0.2)'
@@ -259,7 +256,7 @@ watch(componentCategories, (categories) => {
 }, { immediate: true })
 
 // Refs
-const scenarioCanvasRef = ref<any>(null)
+const scenarioCanvasRef = ref<{ container: HTMLDivElement | null } | null>(null)
 
 // Wrappers
 const onSelectScenario = (id: string) => {
@@ -282,7 +279,7 @@ const onSelectScenario = (id: string) => {
   }
 }
 
-const onDragStartWithMap = (evt: DragEvent, comp: any) => {
+const onDragStartWithMap = (evt: DragEvent, comp: ComponentItem) => {
   onDragStart(evt, comp, iconMap)
 }
 
@@ -296,34 +293,36 @@ const saveScenario = async () => {
 
   try {
     // 1. 获取 LogicFlow 图数据
-    const graphData = lfInstance.value.getGraphData() as { nodes: any[]; edges: any[] }
+    const graphData = lfInstance.value.getGraphData() as { nodes: Array<{ id: string; type: string; x: number; y: number; properties?: Record<string, unknown> }>; edges: Array<{ sourceNodeId: string; targetNodeId: string; text?: string; properties?: { outputPort?: string; inputPort?: string } }> }
 
     // 2. 将 edges 按 sourceNodeId 分组，转换为 connections
-    const edgesBySource = new Map<string, any[]>()
+    const edgesBySource = new Map<string, Array<{ sourceNodeId: string; targetNodeId: string; text?: string; properties?: { outputPort?: string; inputPort?: string } }>>()
     for (const edge of graphData.edges || []) {
-      const sourceId = edge.sourceNodeId
+      const edgeData = edge as { sourceNodeId: string; targetNodeId: string; text?: string; properties?: { outputPort?: string; inputPort?: string } }
+      const sourceId = edgeData.sourceNodeId
       if (!edgesBySource.has(sourceId)) {
         edgesBySource.set(sourceId, [])
       }
-      edgesBySource.get(sourceId)!.push(edge)
+      edgesBySource.get(sourceId)!.push(edgeData)
     }
 
     // 3. 转换 nodes 为 ScenarioComponent 格式
-    const scenarioComponents = (graphData.nodes || []).map((node: any) => {
+    const scenarioComponents = (graphData.nodes || []).map((node) => {
+      const nodeData = node as { id: string; type: string; x: number; y: number; properties?: Record<string, unknown> }
       // 获取该节点的所有出边，转换为 connections
-      const nodeEdges = edgesBySource.get(node.id) || []
-      const connections = nodeEdges.map((edge: any) => ({
+      const nodeEdges = edgesBySource.get(nodeData.id) || []
+      const connections = nodeEdges.map((edge) => ({
         output: edge.properties?.outputPort || edge.text || '',
         target: edge.targetNodeId,
         input: edge.properties?.inputPort || 'onInput'
       }))
 
       return {
-        id: node.id,
-        type: node.type,
-        name: node.properties?.name || node.type,
-        position: { x: node.x, y: node.y },
-        properties: node.properties || {},
+        id: nodeData.id,
+        type: nodeData.type,
+        name: (nodeData.properties?.name as string | undefined) || nodeData.type,
+        position: { x: nodeData.x, y: nodeData.y },
+        properties: nodeData.properties || {},
         connections
       }
     })

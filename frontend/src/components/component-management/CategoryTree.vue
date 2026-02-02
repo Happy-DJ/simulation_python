@@ -130,7 +130,7 @@ import { useComponentStore } from '@/stores/component'
 import { Plus, Edit, Delete } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as LucideIcons from 'lucide-vue-next'
-import type { ComponentCategory } from '@/types'
+import type { ComponentCategory, VueIconComponent } from '@/types'
 
 const store = useComponentStore()
 const treeRef = ref()
@@ -170,7 +170,96 @@ const filteredIcons = computed(() => {
   return presetIcons.filter(i => i.toLowerCase().includes(q))
 })
 
-const getIcon = (name: string) => (LucideIcons as any)[name] || LucideIcons.Box
+const lucideIconMap: Record<string, VueIconComponent> = {
+  Folder: LucideIcons.Folder,
+  Box: LucideIcons.Box,
+  Database: LucideIcons.Database,
+  Cpu: LucideIcons.Cpu,
+  Layers: LucideIcons.Layers,
+  Grid: LucideIcons.Grid,
+  Image: LucideIcons.Image,
+  FileText: LucideIcons.FileText,
+  Settings: LucideIcons.Settings,
+  Cloud: LucideIcons.Cloud,
+  MapPin: LucideIcons.MapPin,
+  Route: LucideIcons.Route,
+  GitBranch: LucideIcons.GitBranch,
+  RefreshCw: LucideIcons.RefreshCw,
+  Trash2: LucideIcons.Trash2,
+  Plane: LucideIcons.Plane,
+  Activity: LucideIcons.Activity,
+  Zap: LucideIcons.Zap,
+  Server: LucideIcons.Server,
+  Monitor: LucideIcons.Monitor,
+  Smartphone: LucideIcons.Smartphone,
+  Tablet: LucideIcons.Tablet,
+  Watch: LucideIcons.Watch,
+  Headphones: LucideIcons.Headphones,
+  Speaker: LucideIcons.Speaker,
+  Camera: LucideIcons.Camera,
+  Video: LucideIcons.Video,
+  Mic: LucideIcons.Mic,
+  Printer: LucideIcons.Printer,
+  Radio: LucideIcons.Radio,
+  Wifi: LucideIcons.Wifi,
+  Bluetooth: LucideIcons.Bluetooth,
+  Cast: LucideIcons.Cast,
+  Battery: LucideIcons.Battery,
+  BatteryCharging: LucideIcons.BatteryCharging,
+  Power: LucideIcons.Power,
+  Sun: LucideIcons.Sun,
+  Moon: LucideIcons.Moon,
+  CloudRain: LucideIcons.CloudRain,
+  CloudSnow: LucideIcons.CloudSnow,
+  CloudLightning: LucideIcons.CloudLightning,
+  Umbrella: LucideIcons.Umbrella,
+  Wind: LucideIcons.Wind,
+  Droplet: LucideIcons.Droplet,
+  Thermometer: LucideIcons.Thermometer,
+  Anchor: LucideIcons.Anchor,
+  Compass: LucideIcons.Compass,
+  Navigation: LucideIcons.Navigation,
+  Map: LucideIcons.Map,
+  Globe: LucideIcons.Globe,
+  Home: LucideIcons.Home,
+  Building: LucideIcons.Building,
+  Briefcase: LucideIcons.Briefcase,
+  Coffee: LucideIcons.Coffee,
+  User: LucideIcons.User,
+  Users: LucideIcons.Users,
+  UserPlus: LucideIcons.UserPlus,
+  UserMinus: LucideIcons.UserMinus,
+  UserCheck: LucideIcons.UserCheck,
+  UserX: LucideIcons.UserX,
+  Lock: LucideIcons.Lock,
+  Unlock: LucideIcons.Unlock,
+  Key: LucideIcons.Key,
+  Shield: LucideIcons.Shield,
+  ShieldOff: LucideIcons.ShieldOff,
+  Eye: LucideIcons.Eye,
+  EyeOff: LucideIcons.EyeOff,
+  Bell: LucideIcons.Bell,
+  BellOff: LucideIcons.BellOff,
+  Flag: LucideIcons.Flag,
+  Tag: LucideIcons.Tag,
+  Bookmark: LucideIcons.Bookmark,
+  Star: LucideIcons.Star,
+  Heart: LucideIcons.Heart,
+  ThumbsUp: LucideIcons.ThumbsUp,
+  ThumbsDown: LucideIcons.ThumbsDown,
+  Smile: LucideIcons.Smile,
+  Frown: LucideIcons.Frown,
+  Meh: LucideIcons.Meh,
+  MessageCircle: LucideIcons.MessageCircle,
+  MessageSquare: LucideIcons.MessageSquare,
+  Mail: LucideIcons.Mail,
+  Send: LucideIcons.Send,
+  Inbox: LucideIcons.Inbox
+}
+
+const getIcon = (name: string): VueIconComponent => {
+  return lucideIconMap[name] || LucideIcons.Box
+}
 
 const handleNodeClick = (data: ComponentCategory) => {
   store.setSelectedCategory(data.id)
@@ -268,11 +357,12 @@ const handleDelete = async (data: ComponentCategory) => {
 }
 
 // Drag & Drop
-const allowDrag = (node: any) => {
-  return true
-}
+const allowDrag = () => true
 
-const allowDrop = (draggingNode: any, dropNode: any, type: string) => {
+type TreeNodeData = { id: string; parentId?: string | null; children?: TreeNodeData[] }
+type TreeNode = { level: number; data: TreeNodeData; parent?: TreeNode | null }
+
+const allowDrop = (draggingNode: TreeNode, dropNode: TreeNode, type: string) => {
   // type: 'prev', 'inner', 'next'
   
   // 1. Max depth 3 check
@@ -292,9 +382,9 @@ const allowDrop = (draggingNode: any, dropNode: any, type: string) => {
   // This is complex to calculate perfectly without traversing draggingNode.
   // But let's assume draggingNode is the root of the dragged subtree.
   // We need to find max depth of draggingNode.
-  const getDepth = (node: any): number => {
+  const getDepth = (node: TreeNodeData): number => {
     if (!node.children || node.children.length === 0) return 1
-    return 1 + Math.max(...node.children.map((c: any) => getDepth(c)))
+    return 1 + Math.max(...node.children.map((c) => getDepth(c)))
   }
   const subtreeDepth = getDepth(draggingNode.data) // data has children structure
   
@@ -312,7 +402,7 @@ const allowDrop = (draggingNode: any, dropNode: any, type: string) => {
   return true
 }
 
-const handleDrop = async (draggingNode: any, dropNode: any, dropType: string, ev: any) => {
+const handleDrop = async (_draggingNode: TreeNode, dropNode: TreeNode, dropType: string) => {
   // Reconstruct the affected part of the tree or just send the new order?
   // The store action `reorderCategories` expects `items: Array<{ id, parentId, sortOrder }>`
   // Element Plus updates the data model automatically? 
@@ -350,28 +440,28 @@ const handleDrop = async (draggingNode: any, dropNode: any, dropType: string, ev
   
   // Let's rely on `dropNode` and `dropType` to figure out the new parent and siblings.
   let newParentId: string | null = null
-  let siblings: any[] = []
+  let siblings: TreeNodeData[] = []
   
   if (dropType === 'inner') {
     newParentId = dropNode.data.id
     siblings = dropNode.data.children || [] // The draggingNode is already inserted by el-tree here?
     // Actually Element Plus modifies the data before emitting node-drop usually.
   } else {
-    newParentId = dropNode.data.parentId
+    newParentId = dropNode.data.parentId ?? null
     // To find siblings, we need the parent node's children.
     // If root, we use the root list.
     if (!dropNode.parent || dropNode.parent.level === 0) {
       // It's root
-      siblings = treeRef.value.data // The root array
+      siblings = (treeRef.value?.data || []) as TreeNodeData[]
     } else {
-      siblings = dropNode.parent.data.children
+      siblings = dropNode.parent.data.children || []
     }
   }
   
   // Map siblings to { id, parentId, sortOrder }
-  const updates = siblings.map((node: any, index: number) => ({
+  const updates = siblings.map((node, index: number) => ({
     id: node.id,
-    parentId: newParentId,
+    parentId: newParentId ?? null,
     sortOrder: index
   }))
   

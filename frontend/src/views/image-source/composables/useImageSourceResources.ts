@@ -1,17 +1,6 @@
 import { ref, h, render } from 'vue'
 import { Flag, Plane, DoorOpen } from 'lucide-vue-next'
-import type { ResourceItem } from '@/types'
-
-interface KonvaTransformNode {
-  scaleX(): number
-  scaleX(v: number): void
-  scaleY(): number
-  scaleY(v: number): void
-  width(): number
-  height(): number
-  x(): number
-  y(): number
-}
+import type { ResourceItem, KonvaTransformEvent, KonvaDragEndEvent } from '@/types'
 
 export function useImageSourceResources() {
   const resources = ref<ResourceItem[]>([])
@@ -31,19 +20,19 @@ export function useImageSourceResources() {
     selectedRes.value = null
   }
 
-  const onDragEnd = (evt: { target: { position: () => { x: number; y: number } } }, res: ResourceItem) => {
+  const onDragEnd = (evt: KonvaDragEndEvent, res: ResourceItem) => {
     const { x, y } = evt.target.position()
     res.position.x = x
     res.position.y = y
   }
 
-  const onTransformEnd = (e: { target: KonvaTransformNode }, res: ResourceItem) => {
+  const onTransformEnd = (e: KonvaTransformEvent, res: ResourceItem) => {
     const node = e.target
     const scaleX = node.scaleX()
     const scaleY = node.scaleY()
 
-    ;(node.scaleX as (v: number) => void)(1)
-    ;(node.scaleY as (v: number) => void)(1)
+    node.scaleX(1)
+    node.scaleY(1)
 
     res.properties.width = Math.round(node.width() * scaleX)
     res.properties.height = Math.round(node.height() * scaleY)
@@ -86,16 +75,26 @@ export function useImageSourceResources() {
 
     if (!iconComp) return undefined
 
-    const div = document.createElement('div')
-    const vnode = h(iconComp, { size: 24, color: color, strokeWidth: 2 })
-    render(vnode, div)
-    const svgHtml = div.innerHTML
-    const url = 'data:image/svg+xml;base64,' + btoa(svgHtml)
+    try {
+      const div = document.createElement('div')
+      const vnode = h(iconComp, { size: 24, color: color, strokeWidth: 2 })
+      render(vnode, div)
+      const svgHtml = div.innerHTML
+      // Use encodeURIComponent for proper Unicode handling
+      const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgHtml)
 
-    const img = new Image()
-    img.src = url
-    iconUrlCache.set(key, img)
-    return img
+      const img = new Image()
+      img.onerror = () => {
+        // Silently handle image load errors - icon will just not display
+        iconUrlCache.delete(key)
+      }
+      img.src = url
+      iconUrlCache.set(key, img)
+      return img
+    } catch {
+      // SVG generation failed - return undefined
+      return undefined
+    }
   }
 
   const rectCfg = (r: ResourceItem): Record<string, unknown> => {

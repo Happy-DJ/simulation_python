@@ -75,7 +75,7 @@
           <template v-if="res.type === 'runway'">
             <v-rect
               :config="rectCfg(res)"
-              :ref="(el) => setResRef(el, res)"
+              :ref="(el: unknown) => setResRef(el, res)"
               @click="$emit('select-resource', res)"
               @dragend="$emit('resource-drag-end', $event, res)"
               @transformend="$emit('resource-transform-end', $event, res)"
@@ -109,9 +109,12 @@
               'bottom-center',
               'bottom-right'
             ],
-            borderStroke: 'var(--primary-color)',
-            anchorStroke: 'var(--primary-color)',
-            anchorFill: 'var(--text-color)'
+            borderStroke: transformerColors.borderStroke,
+            borderStrokeWidth: transformerColors.borderStrokeWidth,
+            anchorStroke: transformerColors.anchorStroke,
+            anchorFill: transformerColors.anchorFill,
+            anchorSize: transformerColors.anchorSize,
+            anchorCornerRadius: transformerColors.anchorCornerRadius
           }"
         />
         <!-- Preview line during path drawing -->
@@ -162,7 +165,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, PropType, computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import type { PropType } from 'vue'
 import {
   Pointer,
   Share,
@@ -171,22 +175,27 @@ import {
   ZoomOut,
   FullScreen
 } from '@element-plus/icons-vue'
-import type { ResourceItem, PathItem, PathPoint } from '@/types'
+import type { PathItem, PathPoint, ResourceItem, KonvaStageRef, KonvaStageEvent, KonvaPathLineClickEvent, KonvaNodeRef, KonvaPointDragEvent, KonvaDragEndEvent, KonvaTransformEvent } from '@/types'
+import type { BgConfig, StageCfg } from './composables/useImageSourceCanvas'
+
+type LineConfig = Record<string, unknown>
+
+type TransformerBox = { x: number; y: number; width: number; height: number }
 
 // Emits
-const emit = defineEmits<{
-  (e: 'stage-pointer-down', evt: any): void
-  (e: 'stage-pointer-move', evt: any): void
-  (e: 'stage-pointer-up', evt: any): void
+defineEmits<{
+  (e: 'stage-pointer-down', evt: KonvaStageEvent): void
+  (e: 'stage-pointer-move', evt: KonvaStageEvent): void
+  (e: 'stage-pointer-up', evt: KonvaStageEvent): void
   (e: 'stage-dblclick'): void
-  (e: 'path-line-click', evt: any, path: PathItem): void
-  (e: 'point-drag-end', evt: any, path: PathItem, index: number): void
+  (e: 'path-line-click', evt: KonvaPathLineClickEvent, path: PathItem): void
+  (e: 'point-drag-end', evt: KonvaPointDragEvent, path: PathItem, index: number): void
   (e: 'point-hover', index: number | null): void
   (e: 'select-point', index: number): void
   (e: 'select-resource', res: ResourceItem): void
-  (e: 'resource-drag-end', evt: any, res: ResourceItem): void
-  (e: 'resource-transform-end', evt: any, res: ResourceItem): void
-  (e: 'handle-drag', evt: any, point: PathPoint, type: 'controlPoint1' | 'controlPoint2'): void
+  (e: 'resource-drag-end', evt: KonvaDragEndEvent, res: ResourceItem): void
+  (e: 'resource-transform-end', evt: KonvaTransformEvent, res: ResourceItem): void
+  (e: 'handle-drag', evt: KonvaPointDragEvent, point: PathPoint, type: 'controlPoint1' | 'controlPoint2'): void
   (e: 'drop', evt: DragEvent): void
   (e: 'drag-over', evt: DragEvent): void
   (e: 'drag-leave'): void
@@ -201,7 +210,7 @@ const emit = defineEmits<{
 // Props
 const props = defineProps({
   stageCfg: {
-    type: Object,
+    type: Object as PropType<StageCfg>,
     required: true
   },
   bgImage: {
@@ -209,7 +218,7 @@ const props = defineProps({
     default: null
   },
   bgConfig: {
-    type: Object,
+    type: Object as PropType<BgConfig>,
     required: true
   },
   resources: {
@@ -241,7 +250,7 @@ const props = defineProps({
     default: null
   },
   previewLineConfig: {
-    type: Object as PropType<any | null>,
+    type: Object as PropType<LineConfig | null>,
     default: null
   },
   isPanReady: {
@@ -289,20 +298,24 @@ const props = defineProps({
     required: true
   },
   transformerBoundBoxFunc: {
-    type: Function,
-    default: (oldBox: any, newBox: any) => newBox
+    type: Function as PropType<(oldBox: TransformerBox, newBox: TransformerBox) => TransformerBox>,
+    default: (_oldBox: TransformerBox, newBox: TransformerBox) => newBox
   }
 })
 
 // Refs
 const konvaWrap = ref<HTMLElement | null>(null)
-const stageRef = ref<any>(null)
-const transformerRef = ref<any>(null)
-const resRefs = ref<Record<string, any>>({})
+const stageRef = ref<KonvaStageRef | null>(null)
+const transformerRef = ref<KonvaNodeRef | null>(null)
+const resRefs = ref<Record<string, KonvaNodeRef>>({})
 
-const setResRef = (el: any, res: ResourceItem) => {
-  if (el) {
-    resRefs.value[res.id] = el.getNode()
+const isKonvaNodeRef = (value: unknown): value is KonvaNodeRef => {
+  return typeof value === 'object' && value !== null && 'getNode' in value
+}
+
+const setResRef = (el: KonvaNodeRef | null | unknown, res: ResourceItem) => {
+  if (isKonvaNodeRef(el)) {
+    resRefs.value[res.id] = el
   }
 }
 
@@ -311,8 +324,67 @@ const getResNode = (id: string) => {
 }
 
 const bgPosition = computed(() => {
-  // @ts-ignore
   return `${props.stageCfg.x}px ${props.stageCfg.y}px`
+})
+
+// 主题检测与 transformer 颜色配置
+const isDarkTheme = ref(false)
+
+const updateThemeState = () => {
+  isDarkTheme.value = document.documentElement.classList.contains('dark-theme')
+}
+
+// Transformer 颜色配置 - 根据主题动态调整
+const transformerColors = computed(() => {
+  if (isDarkTheme.value) {
+    // 深色主题：使用更亮的蓝色，增强对比度和科技感
+    return {
+      borderStroke: '#4da3ff',      // 亮蓝色边框
+      borderStrokeWidth: 2,
+      anchorStroke: '#4da3ff',      // 亮蓝色锚点边框
+      anchorFill: '#0d1a2d',        // 深色背景填充
+      anchorSize: 10,
+      anchorCornerRadius: 2
+    }
+  } else {
+    // 浅色主题：使用品牌主色
+    return {
+      borderStroke: '#1770E5',      // 卓航蓝边框
+      borderStrokeWidth: 2,
+      anchorStroke: '#1770E5',      // 卓航蓝锚点边框
+      anchorFill: '#ffffff',        // 白色填充
+      anchorSize: 10,
+      anchorCornerRadius: 2
+    }
+  }
+})
+
+// 监听主题变化
+let themeObserver: MutationObserver | null = null
+
+onMounted(() => {
+  updateThemeState()
+  
+  // 使用 MutationObserver 监听 class 变化
+  themeObserver = new MutationObserver((mutations) => {
+    mutations.forEach((mutation) => {
+      if (mutation.attributeName === 'class') {
+        updateThemeState()
+      }
+    })
+  })
+  
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['class']
+  })
+})
+
+onUnmounted(() => {
+  if (themeObserver) {
+    themeObserver.disconnect()
+    themeObserver = null
+  }
 })
 
 // Expose

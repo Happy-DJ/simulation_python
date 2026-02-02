@@ -57,10 +57,10 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Search, ArrowLeft, ArrowRight, Collection } from '@element-plus/icons-vue'
+import { Search } from '@element-plus/icons-vue'
 import { Folder, FolderOpen } from 'lucide-vue-next'
-import { getIconForType, iconMap } from './composables/icons'
-import type { ComponentItem, ComponentCategory } from '@/types'
+import { getIconForType } from './composables/icons'
+import type { ComponentItem } from '@/types'
 
 interface TreeNodeData {
   id: string
@@ -94,8 +94,6 @@ const emit = defineEmits<{
   (e: 'toggle'): void
 }>()
 
-const treeRef = ref()
-
 // Track expanded nodes internally
 const expandedKeys = ref<string[]>([...props.activeCollapseNames])
 
@@ -110,7 +108,7 @@ const treeData = computed<TreeNodeData[]>(() => {
   const searchQuery = props.componentSearch?.toLowerCase() || ''
   
   return props.componentCategories.map((category) => {
-    const categoryComponents = props.components.filter((c) => c.categoryId === category.key || c.category === category.key)
+    const categoryComponents = props.components.filter((c) => c.categoryId === category.key)
     
     // Filter by search if query exists
     const filteredComponents = searchQuery

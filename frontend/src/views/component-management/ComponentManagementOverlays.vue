@@ -6,7 +6,7 @@
       :with-header="false"
       destroy-on-close
       class="cyber-drawer"
-      @update:model-value="(val) => !val && $emit('closeEditor')"
+      @update:model-value="(val: boolean) => !val && $emit('closeEditor')"
     >
       <ComponentEditor 
         v-if="editorVisible"
@@ -20,7 +20,7 @@
       :model-value="historyVisible"
       :component-id="historyComponentId"
       :current-version="historyComponentVersion"
-      @update:model-value="(val) => !val && $emit('closeHistory')"
+      @update:model-value="(val: boolean) => !val && $emit('closeHistory')"
       @switched="$emit('versionSwitched')"
     />
   </div>

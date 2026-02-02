@@ -59,19 +59,24 @@
       </div>
     </div>
     <div class="nav-right">
-      <el-button @click="$emit('save-source')">存为草稿</el-button>
+      <el-button @click="$emit('save-source')">
+        <el-icon><Document /></el-icon> 保存
+      </el-button>
       <el-button type="primary" @click="$emit('go-next')">
         下一步 <el-icon class="ml-1"><ArrowRight /></el-icon>
+      </el-button>
+      <el-divider direction="vertical" />
+      <el-button text class="settings-btn" @click="$emit('open-settings')">
+        <el-icon :size="18"><Setting /></el-icon>
       </el-button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Plus, Check, ArrowRight, Delete } from '@element-plus/icons-vue'
+import { Plus, Check, ArrowRight, Delete, Document, Setting } from '@element-plus/icons-vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { useImageSourceStore } from '@/stores/imageSource'
-import type { ImageSourceItem } from '@/types'
 
 defineProps<{
   currentSourceId: string
@@ -84,6 +89,7 @@ const emit = defineEmits<{
   'open-create': []
   'save-source': []
   'go-next': []
+  'open-settings': []
 }>()
 
 const imageStore = useImageSourceStore()
@@ -255,6 +261,15 @@ const handleDelete = async (source: { id: string; name: string }, event: Event) 
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.settings-btn {
+  padding: 8px;
+  color: var(--text-color-secondary);
+  
+  &:hover {
+    color: var(--primary-color);
+  }
 }
 
 .ml-1 {

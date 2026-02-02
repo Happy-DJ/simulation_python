@@ -279,3 +279,76 @@ export interface SimulationEntityTimeline {
   properties?: Record<string, unknown>
 }
 
+// ============ Konva Types ============
+// Minimal type definitions for Konva stage/event handling
+
+export interface KonvaVector2d {
+  x: number
+  y: number
+}
+
+export interface KonvaStageRuntime {
+  getPointerPosition: () => KonvaVector2d | null
+  position: (pos?: KonvaVector2d) => KonvaVector2d
+  setPointersPositions: (evt: DragEvent | MouseEvent) => void
+  getAbsoluteTransform: () => KonvaTransform
+  container: () => HTMLDivElement
+  batchDraw: () => void
+}
+
+export interface KonvaTransform {
+  copy: () => KonvaTransformCopy
+}
+
+export interface KonvaTransformCopy {
+  invert: () => KonvaTransformInvert
+}
+
+export interface KonvaTransformInvert {
+  point: (pos: KonvaVector2d) => KonvaVector2d
+}
+
+export interface KonvaStageRef {
+  getStage: () => KonvaStageRuntime
+}
+
+export interface KonvaStageEvent {
+  target: KonvaStageRef & { className?: string; getClassName?: () => string }
+  evt?: { detail?: number }
+}
+
+export interface KonvaPathLineClickEvent {
+  evt?: MouseEvent
+  target: KonvaStageRef
+}
+
+export interface KonvaNodeRef {
+  getNode: () => unknown
+}
+
+export interface KonvaPointDragEvent {
+  target: { position: () => KonvaVector2d }
+}
+
+export interface KonvaTransformNode {
+  scaleX(value?: number): number
+  scaleY(value?: number): number
+  width(): number
+  height(): number
+  x(): number
+  y(): number
+}
+
+export interface KonvaTransformEvent {
+  target: KonvaTransformNode
+}
+
+export interface KonvaDragEndEvent {
+  target: { position: () => KonvaVector2d }
+}
+
+// ============ Vue Icon Component Type ============
+import type { Component, FunctionalComponent, DefineComponent } from 'vue'
+
+export type VueIconComponent = Component | FunctionalComponent | DefineComponent<Record<string, unknown>, Record<string, unknown>, Record<string, unknown>>
+

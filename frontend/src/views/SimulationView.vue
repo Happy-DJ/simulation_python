@@ -51,7 +51,6 @@
 import { computed, onMounted, provide } from "vue"
 import { useRouter } from "vue-router"
 import * as echarts from "echarts"
-import { ElMessage } from "element-plus"
 
 import SimulationSidebar from "./simulation/SimulationSidebar.vue"
 import SimulationToolbar from "./simulation/SimulationToolbar.vue"

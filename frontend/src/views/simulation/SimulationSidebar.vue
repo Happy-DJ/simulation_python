@@ -50,7 +50,7 @@
         <el-menu
           v-if="viewMode === 'list'"
           :default-active="selectedSimulationId || ''"
-          @select="(id) => $emit('selectSimulation', id)"
+          @select="(id: string) => $emit('selectSimulation', id)"
           class="cyber-list-menu"
         >
           <el-menu-item v-for="s in filteredSimulations" :key="s.id" :index="s.id">
@@ -128,7 +128,7 @@
         <el-menu
           v-if="entityViewMode === 'list'"
           :default-active="selectedEntityId || ''"
-          @select="(id) => $emit('selectEntity', id)"
+          @select="(id: string) => $emit('selectEntity', id)"
           class="cyber-list-menu"
         >
           <el-menu-item v-for="e in filteredEntities" :key="e.id" :index="e.id">
@@ -162,13 +162,14 @@
 
 <script setup lang="ts">
 import { Menu, Grid, VideoPlay, Back, Box } from "@element-plus/icons-vue"
+import type { SimulationItem, SimulationFrameEntity } from '@/types'
 
 defineProps<{
-  filteredSimulations: any[]
+  filteredSimulations: SimulationItem[]
   selectedSimulationId: string | null
   viewMode: 'list' | 'card'
   search: string
-  filteredEntities: any[]
+  filteredEntities: SimulationFrameEntity[]
   selectedEntityId: string | null
   entityViewMode: 'list' | 'card'
   entitySearch: string

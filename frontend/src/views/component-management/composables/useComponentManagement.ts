@@ -2,6 +2,8 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import { useComponentStore } from '@/stores/component'
 import type { ComponentItem } from '@/types'
 
+type ComponentType = 'image_source' | 'scenario'
+
 export function useComponentManagement() {
   const store = useComponentStore()
 
@@ -17,7 +19,7 @@ export function useComponentManagement() {
 
   // Actions
   const handleTabChange = async (name: string | number) => {
-    store.setCurrentType(name as any)
+    store.setCurrentType(name as ComponentType)
     store.loading = true
     try {
       await Promise.all([
@@ -39,7 +41,7 @@ export function useComponentManagement() {
 
   // Lifecycle
   onMounted(async () => {
-    store.setCurrentType(currentTab.value as any)
+    store.setCurrentType(currentTab.value as ComponentType)
     await Promise.all([
       store.fetchCategories(currentTab.value),
       store.fetchComponents({ type: currentTab.value })

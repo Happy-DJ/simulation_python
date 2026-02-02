@@ -16,6 +16,10 @@ export function useImageSourceInputs(params: UseImageSourceInputsParams) {
   const store = useImageSourceStore()
 
   const loadBg = async (url: string): Promise<void> => {
+    if (!url) {
+      bgImage.value = null
+      return
+    }
     return new Promise<void>((resolve, reject) => {
       const img = new Image()
       img.crossOrigin = 'anonymous'
@@ -23,7 +27,11 @@ export function useImageSourceInputs(params: UseImageSourceInputsParams) {
         bgImage.value = img
         resolve()
       }
-      img.onerror = reject
+      img.onerror = (err) => {
+        console.error('Failed to load background image:', url, err)
+        bgImage.value = null
+        reject(err)
+      }
       img.src = url
     })
   }
@@ -38,11 +46,19 @@ export function useImageSourceInputs(params: UseImageSourceInputsParams) {
     if (!file) return
     const formData = new FormData()
     formData.append('file', file)
-    const res = await store.uploadImage(formData)
-    if (currentSource.value) {
-      currentSource.value.backgroundImage = res.url || (res as unknown as string)
+    const res = await store.uploadImage(formData) as { path?: string; url?: string }
+    // Backend returns { path: "/uploads/images/..." }, use path field
+    const imagePath = res.path || res.url || ''
+    if (currentSource.value && imagePath) {
+      currentSource.value.backgroundImage = imagePath
     }
-    await loadBg(currentSource.value?.backgroundImage || '')
+    if (imagePath) {
+      try {
+        await loadBg(imagePath)
+      } catch (err) {
+        console.error('Failed to load background image:', err)
+      }
+    }
     target.value = ''
   }
 
@@ -56,8 +72,9 @@ export function useImageSourceInputs(params: UseImageSourceInputsParams) {
     if (!file || !selectedRes.value) return
     const formData = new FormData()
     formData.append('file', file)
-    const res = await store.uploadImage(formData)
-    const imagePath = res.url || (res as unknown as string)
+    const res = await store.uploadImage(formData) as { path?: string; url?: string }
+    const imagePath = res.path || res.url || ''
+    if (!imagePath) return
     selectedRes.value.properties.backgroundImage = imagePath
     if (!selectedRes.value.properties.fillMode) {
       selectedRes.value.properties.fillMode = 'stretch'

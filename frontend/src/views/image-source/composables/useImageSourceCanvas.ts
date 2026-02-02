@@ -1,4 +1,5 @@
 import { ref, reactive, computed, type Ref, type ComputedRef } from 'vue'
+import type { KonvaStageRef } from '@/types'
 
 export interface StageCfg {
   width: number
@@ -21,8 +22,8 @@ export interface BgConfig {
 }
 
 export interface UseImageSourceCanvasParams {
-  konvaWrap: Ref<HTMLElement | null>
-  stageRef: Ref<{ getStage: () => unknown } | undefined>
+  konvaWrap: Ref<HTMLElement | null | undefined>
+  stageRef: Ref<KonvaStageRef | null | undefined>
   drawMode: Ref<'select' | 'path'>
   isPanReady: Ref<boolean>
   isPanning: Ref<boolean>
@@ -119,9 +120,7 @@ export function useImageSourceCanvas(params: UseImageSourceCanvasParams): UseIma
     e.preventDefault()
     e.stopPropagation()
 
-    const stage = stageRef.value?.getStage() as {
-      getPointerPosition: () => { x: number; y: number } | null
-    } | null
+    const stage = stageRef.value?.getStage()
     if (!stage) return
 
     const pointer = stage.getPointerPosition()

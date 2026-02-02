@@ -332,7 +332,7 @@ import { useComponentStore } from '@/stores/component'
 import { Plus, Delete, Rank } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import * as LucideIcons from 'lucide-vue-next'
-import type { ComponentItem, ComponentDefinition, ComponentMethodDef, ComponentPropertyDef, ComponentInputDef, ComponentOutputDef } from '@/types'
+import type { ComponentItem, ComponentDefinition, ComponentMethodDef, ComponentPropertyDef, ComponentInputDef, ComponentOutputDef, VueIconComponent } from '@/types'
 import draggable from 'vuedraggable'
 
 const props = defineProps<{
@@ -348,15 +348,15 @@ const changeSummary = ref('')
 
 const isEdit = computed(() => !!props.initialData)
 
-type MethodEditorDef = ComponentMethodDef & { paramsStr?: string }
-type PropertyEditorDef = ComponentPropertyDef & { optionsText?: string }
-
-type DragItemKey = { __key?: string }
+type MethodEditorDef = ComponentMethodDef & { paramsStr?: string; __key?: string }
+type PropertyEditorDef = ComponentPropertyDef & { optionsText?: string; __key?: string }
+type InputEditorDef = ComponentInputDef & { __key?: string }
+type OutputEditorDef = ComponentOutputDef & { __key?: string }
 
 interface ComponentDefinitionEditor {
   properties: PropertyEditorDef[]
-  inputs: ComponentInputDef[]
-  outputs: ComponentOutputDef[]
+  inputs: InputEditorDef[]
+  outputs: OutputEditorDef[]
   methods: MethodEditorDef[]
 }
 
@@ -389,20 +389,49 @@ const presetIcons = [
   'Cloud', 'MapPin', 'Route', 'GitBranch', 'RefreshCw', 'Trash2', 'Plane'
 ]
 
-const getIcon = (name: string) => {
-  return (LucideIcons as any)[name] || LucideIcons.Box
+const lucideIconMap: Record<string, VueIconComponent> = {
+  Box: LucideIcons.Box,
+  Circle: LucideIcons.Circle,
+  Triangle: LucideIcons.Triangle,
+  Square: LucideIcons.Square,
+  Hexagon: LucideIcons.Hexagon,
+  Layers: LucideIcons.Layers,
+  Layout: LucideIcons.Layout,
+  Grid: LucideIcons.Grid,
+  Image: LucideIcons.Image,
+  FileText: LucideIcons.FileText,
+  Folder: LucideIcons.Folder,
+  Settings: LucideIcons.Settings,
+  User: LucideIcons.User,
+  Globe: LucideIcons.Globe,
+  Server: LucideIcons.Server,
+  Database: LucideIcons.Database,
+  Activity: LucideIcons.Activity,
+  Zap: LucideIcons.Zap,
+  Cpu: LucideIcons.Cpu,
+  Cloud: LucideIcons.Cloud,
+  MapPin: LucideIcons.MapPin,
+  Route: LucideIcons.Route,
+  GitBranch: LucideIcons.GitBranch,
+  RefreshCw: LucideIcons.RefreshCw,
+  Trash2: LucideIcons.Trash2,
+  Plane: LucideIcons.Plane
+}
+
+const getIcon = (name: string): VueIconComponent => {
+  return lucideIconMap[name] || LucideIcons.Box
 }
 
 const ensureEditorKeys = () => {
-  const applyKey = (items: DragItemKey[]) => {
+  const applyKey = <T extends { __key?: string }>(items: T[]) => {
     items.forEach((item) => {
       if (!item.__key) item.__key = crypto.randomUUID()
     })
   }
-  applyKey(form.definition.properties as DragItemKey[])
-  applyKey(form.definition.inputs as DragItemKey[])
-  applyKey(form.definition.outputs as DragItemKey[])
-  applyKey(form.definition.methods as DragItemKey[])
+  applyKey(form.definition.properties)
+  applyKey(form.definition.inputs)
+  applyKey(form.definition.outputs)
+  applyKey(form.definition.methods)
 }
 
 // Load data

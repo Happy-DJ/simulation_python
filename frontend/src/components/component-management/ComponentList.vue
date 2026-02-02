@@ -53,7 +53,7 @@
                 active-value="enabled"
                 inactive-value="disabled"
                 size="small"
-                @change="(val: any) => handleStatusChange(comp, val)"
+                @change="(val: string) => handleStatusChange(comp, val)"
                 :loading="loadingIds.includes(comp.id)"
               />
             </div>
@@ -131,7 +131,7 @@
             inline-prompt
             active-text="启"
             inactive-text="禁"
-            @change="(val: any) => handleStatusChange(row, val)"
+            @change="(val: string) => handleStatusChange(row, val)"
             :loading="loadingIds.includes(row.id)"
           />
         </template>
@@ -151,17 +151,18 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { useComponentStore } from '@/stores/component'
-import { Search, Plus, Grid, Menu } from '@element-plus/icons-vue'
+import { Plus, Grid, Menu } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as LucideIcons from 'lucide-vue-next'
-import type { ComponentItem } from '@/types'
+import type { ComponentItem, VueIconComponent } from '@/types'
 import { getScopeLabel } from '@/utils/componentLabels'
 
-const props = defineProps<{
-  // We rely on store for data, but maybe pass type?
+defineProps({})
+defineEmits<{
+  (e: 'create'): void
+  (e: 'edit', row: ComponentItem): void
+  (e: 'history', row: ComponentItem): void
 }>()
-
-const emit = defineEmits(['create', 'edit', 'history'])
 const store = useComponentStore()
 
 const searchQuery = ref('')
@@ -169,8 +170,37 @@ const statusFilter = ref('')
 const viewMode = ref('card') // Default to card view
 const loadingIds = ref<string[]>([])
 
-const getIcon = (name: string) => {
-  return (LucideIcons as any)[name] || LucideIcons.Box
+const lucideIconMap: Record<string, VueIconComponent> = {
+  Box: LucideIcons.Box,
+  Circle: LucideIcons.Circle,
+  Triangle: LucideIcons.Triangle,
+  Square: LucideIcons.Square,
+  Hexagon: LucideIcons.Hexagon,
+  Layers: LucideIcons.Layers,
+  Layout: LucideIcons.Layout,
+  Grid: LucideIcons.Grid,
+  Image: LucideIcons.Image,
+  FileText: LucideIcons.FileText,
+  Folder: LucideIcons.Folder,
+  Settings: LucideIcons.Settings,
+  User: LucideIcons.User,
+  Globe: LucideIcons.Globe,
+  Server: LucideIcons.Server,
+  Database: LucideIcons.Database,
+  Activity: LucideIcons.Activity,
+  Zap: LucideIcons.Zap,
+  Cpu: LucideIcons.Cpu,
+  Cloud: LucideIcons.Cloud,
+  MapPin: LucideIcons.MapPin,
+  Route: LucideIcons.Route,
+  GitBranch: LucideIcons.GitBranch,
+  RefreshCw: LucideIcons.RefreshCw,
+  Trash2: LucideIcons.Trash2,
+  Plane: LucideIcons.Plane
+}
+
+const getIcon = (name: string): VueIconComponent => {
+  return lucideIconMap[name] || LucideIcons.Box
 }
 
 const filteredList = computed(() => {

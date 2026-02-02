@@ -1,7 +1,7 @@
 import { defineStore } from "pinia"
 import api from "@/api"
 import { getComponentSSE, disconnectComponentSSE } from "@/utils/sse"
-import type { ComponentCategory, ComponentItem, ComponentVersion, ComponentDefinition } from "@/types"
+import type { ComponentCategory, ComponentItem, ComponentVersion, ComponentDefinition, SSECategoryCountUpdate } from "@/types"
 import { CATEGORY_LABEL_MAP } from "@/utils/componentLabels"
 
 interface CategoryTreeNode extends ComponentCategory {
@@ -196,8 +196,7 @@ export const useComponentStore = defineStore("component", {
       
       const sse = getComponentSSE()
       
-      // Handle category count updates
-      sse.on('category_count_update', (message) => {
+      sse.on<SSECategoryCountUpdate>('category_count_update', (message) => {
         const { categoryId, componentCount } = message.data
         const category = this.categories.find(c => c.id === categoryId)
         if (category) {
@@ -206,28 +205,27 @@ export const useComponentStore = defineStore("component", {
       })
       
       // Handle component changes
-      sse.on('component_create', () => {
+      sse.on<void>('component_create', () => {
         this.fetchComponents({ type: this.currentType })
       })
       
-      sse.on('component_update', () => {
+      sse.on<void>('component_update', () => {
         this.fetchComponents({ type: this.currentType })
       })
       
-      sse.on('component_delete', () => {
+      sse.on<void>('component_delete', () => {
         this.fetchComponents({ type: this.currentType })
       })
       
-      // Handle category changes
-      sse.on('category_create', () => {
+      sse.on<void>('category_create', () => {
         this.fetchCategories(this.currentType)
       })
       
-      sse.on('category_update', () => {
+      sse.on<void>('category_update', () => {
         this.fetchCategories(this.currentType)
       })
       
-      sse.on('category_delete', () => {
+      sse.on<void>('category_delete', () => {
         this.fetchCategories(this.currentType)
       })
       

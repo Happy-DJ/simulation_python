@@ -5,7 +5,6 @@
 
       <div class="library-content">
         <el-tree
-          ref="treeRef"
           :data="treeData"
           :props="treeProps"
           :default-expanded-keys="expandedKeys"
@@ -43,15 +42,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch, type Component } from 'vue'
-import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
+import { computed, ref, watch } from 'vue'
 import { Folder, FolderOpen } from 'lucide-vue-next'
-
-// Resource item interface
+import type { VueIconComponent } from '@/types'
 interface ResourceItem {
   id: string
   name: string
-  icon: Component
+  icon: VueIconComponent
   iconColor?: string
   backgroundColor?: string
 }
@@ -63,7 +60,7 @@ interface TreeNodeData {
   isLeaf: boolean
   iconColor?: string
   backgroundColor?: string
-  icon?: Component
+  icon?: VueIconComponent
   children?: TreeNodeData[]
   resource?: ResourceItem
 }
@@ -88,8 +85,6 @@ const emit = defineEmits<{
   (e: 'drag-start', event: DragEvent, resource: ResourceItem): void
   (e: 'drag-end'): void
 }>()
-
-const treeRef = ref()
 
 // Track expanded nodes internally
 const expandedKeys = ref<string[]>([...props.activeCollapseNames])
@@ -137,7 +132,7 @@ const treeData = computed<TreeNodeData[]>(() => {
 })
 
 // Get icon for tree node
-const getNodeIcon = (data: TreeNodeData): Component => {
+const getNodeIcon = (data: TreeNodeData): VueIconComponent => {
   if (data.isLeaf && data.icon) {
     return data.icon
   }

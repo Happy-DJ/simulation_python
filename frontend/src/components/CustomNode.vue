@@ -93,17 +93,30 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { Collection, Document, Ship, Location, Connection, Delete, DataLine, TrendCharts, Setting, Refresh, Monitor } from "@element-plus/icons-vue"
 import { Split } from "lucide-vue-next"
 import { useScenarioStore } from '@/stores/scenario'
+import type { VueIconComponent } from '@/types'
 
 const STORAGE_KEY = 'scenario-settings'
 const SETTINGS_CHANGED_EVENT = 'scenario-settings-changed'
 
+type LogicFlowNodeLike = {
+  id?: string
+  type?: string
+  isSelected?: boolean
+  x?: number
+  y?: number
+  model?: { x?: number; y?: number; setAttributes?: () => void }
+  properties?: Record<string, unknown>
+  setProperties?: (props: { width: number; height: number }) => void
+  setAttributes?: () => void
+}
+
 const props = defineProps<{
-  node: any
-  graph: any
+  node: LogicFlowNodeLike
+  graph: unknown
 }>()
 
 const scenarioStore = useScenarioStore()
@@ -139,7 +152,7 @@ const nodeClasses = computed(() => ({
   'icon-mode': isIconMode.value
 }))
 
-const iconMap: Record<string, any> = {
+const iconMap: Record<string, VueIconComponent> = {
   flight_data_source: Document,
   csv_data_source: DataLine,
   static_data: Document,
@@ -237,8 +250,10 @@ const iconModeLayoutClass = computed(() => ({
 }))
 
 const iconModeContainerStyle = computed(() => {
-  const bgColor = properties.value?.backgroundColor || componentDef.value?.backgroundColor
-  const iconColor = properties.value?.iconColor || componentDef.value?.iconColor || headerColor.value
+  const rawBgColor = properties.value?.backgroundColor || componentDef.value?.backgroundColor
+  const rawIconColor = properties.value?.iconColor || componentDef.value?.iconColor || headerColor.value
+  const bgColor = typeof rawBgColor === 'string' ? rawBgColor : undefined
+  const iconColor = typeof rawIconColor === 'string' ? rawIconColor : undefined
   if (bgColor) {
     return {
       background: bgColor,
@@ -252,25 +267,26 @@ const iconModeContainerStyle = computed(() => {
   }
 })
 
-const iconWrapperStyle = computed(() => ({
-  color: properties.value?.iconColor || componentDef.value?.iconColor || headerColor.value || 'var(--primary-color)'
-}))
+const iconWrapperStyle = computed(() => {
+  const rawColor = properties.value?.iconColor || componentDef.value?.iconColor || headerColor.value || 'var(--primary-color)'
+  return {
+    color: typeof rawColor === 'string' ? rawColor : 'var(--primary-color)'
+  }
+})
 
 // Label style with titleColor
-const iconLabelStyle = computed(() => ({
-  color: properties.value?.titleColor || componentDef.value?.titleColor || 'var(--text-color)'
-}))
-
-const conditionCount = computed(() => {
-  if (type.value !== 'condition_judgment') return 0
-  return properties.value?.conditions?.length || 0
+const iconLabelStyle = computed(() => {
+  const rawColor = properties.value?.titleColor || componentDef.value?.titleColor || 'var(--text-color)'
+  return {
+    color: typeof rawColor === 'string' ? rawColor : 'var(--text-color)'
+  }
 })
 
 const outputPorts = computed(() => {
   if (type.value !== 'condition_judgment') return []
-  const conditions = properties.value?.conditions || []
-  if (!conditions.length) return []
-  const ports = conditions.map((cond: any, idx: number) => {
+  const conditions = properties.value?.conditions as Array<{ output?: string; label?: string }> | undefined
+  if (!conditions || conditions.length === 0) return []
+  const ports = conditions.map((cond, idx) => {
     const rawName = cond?.output || `onCondition_${idx + 1}`
     const name = rawName.startsWith('on') ? rawName : `on${rawName}`
     return {
@@ -307,8 +323,8 @@ const updateNodeSize = () => {
   const el = rootRef.value
   if (!el || !props.node) return
   if (!el.isConnected) return
-  const nodeX = Number((props.node as any)?.x ?? (props.node as any)?.model?.x)
-  const nodeY = Number((props.node as any)?.y ?? (props.node as any)?.model?.y)
+  const nodeX = Number(props.node?.x ?? props.node?.model?.x)
+  const nodeY = Number(props.node?.y ?? props.node?.model?.y)
   if (!Number.isFinite(nodeX) || !Number.isFinite(nodeY)) return
   const rect = el.getBoundingClientRect()
   const { minWidth, minHeight } = getMinDimensions()
@@ -323,10 +339,10 @@ const updateNodeSize = () => {
   if (typeof props.node.setProperties === 'function') {
     props.node.setProperties({ width, height })
   }
-  if (typeof (props.node as any).setAttributes === 'function') {
-    ;(props.node as any).setAttributes()
-  } else if ((props.node as any).model && typeof (props.node as any).model?.setAttributes === 'function') {
-    ;(props.node as any).model.setAttributes()
+  if (typeof props.node?.setAttributes === 'function') {
+    props.node.setAttributes()
+  } else if (props.node?.model && typeof props.node.model?.setAttributes === 'function') {
+    props.node.model.setAttributes()
   }
 }
 

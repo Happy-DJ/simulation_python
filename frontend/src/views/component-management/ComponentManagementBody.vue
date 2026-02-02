@@ -5,9 +5,9 @@
     </div>
     <div class="main-area">
       <ComponentList 
-        @create="$emit('create')"
-        @edit="$emit('edit', $event)"
-        @history="$emit('history', $event)"
+        @create="handleCreate"
+        @edit="handleEdit"
+        @history="handleHistory"
       />
     </div>
   </div>
@@ -22,11 +22,15 @@ defineProps<{
   currentTab: string
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   (e: 'create'): void
   (e: 'edit', row: ComponentItem): void
   (e: 'history', row: ComponentItem): void
 }>()
+
+const handleCreate = (): void => emit('create')
+const handleEdit = (row: ComponentItem): void => emit('edit', row)
+const handleHistory = (row: ComponentItem): void => emit('history', row)
 </script>
 
 <style scoped lang="scss">
