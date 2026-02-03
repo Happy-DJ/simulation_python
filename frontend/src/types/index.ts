@@ -181,6 +181,7 @@ export interface ComponentItem {
   titleColor: string
   titlePosition: 'top' | 'center' | 'bottom'
   categoryId: string | null
+  category?: string  // Category code (e.g., "data", "entity") - returned by /api/scenarios/components/available
   type: 'image_source' | 'scenario'
   scope: 'init' | 'sim' | 'common' | null
   status: 'enabled' | 'disabled'
@@ -345,6 +346,40 @@ export interface KonvaTransformEvent {
 
 export interface KonvaDragEndEvent {
   target: { position: () => KonvaVector2d }
+}
+
+// ============ Offline Simulation Types ============
+
+export interface TrajectoryEntity {
+  cfno: string  // Call sign
+  fttx: number  // X position (pixels)
+  fttz: number  // Y position (pixels)
+  ftrt: number  // Rotation (degrees, clockwise, 0=up)
+  ftsp: number  // Speed
+}
+
+export interface TrajectoryFrame {
+  syst: string  // System time "YYYY-MM-DD HH:MM:SS"
+  actr: TrajectoryEntity[]
+}
+
+export interface OfflineSimulationItem {
+  id: string
+  name: string
+  description?: string
+  trajectoryPath: string
+  backgroundImage?: string
+  frameCount: number
+  duration: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface OfflineSimulationListResponse {
+  items: OfflineSimulationItem[]
+  total: number
+  page: number
+  size: number
 }
 
 // ============ Vue Icon Component Type ============
