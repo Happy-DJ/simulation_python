@@ -234,3 +234,31 @@ class ComponentVersionModel(Base):
             "definition": json.loads(self.definition) if self.definition else {},
             "createdAt": self.created_at.isoformat() if self.created_at else None
         }
+
+
+class OfflineSimulationModel(Base):
+    """Offline simulation database model for trajectory playback"""
+    __tablename__ = "offline_simulations"
+    
+    id = Column(String(36), primary_key=True)
+    name = Column(String(100), nullable=False)
+    description = Column(Text, nullable=True)
+    trajectory_path = Column(String(255), nullable=False)
+    background_image = Column(String(255), nullable=True)
+    frame_count = Column(Integer, default=0)
+    duration = Column(Integer, default=0)  # Duration in seconds
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "description": self.description,
+            "trajectoryPath": self.trajectory_path,
+            "backgroundImage": self.background_image,
+            "frameCount": self.frame_count,
+            "duration": self.duration,
+            "createdAt": self.created_at.isoformat() if self.created_at else None,
+            "updatedAt": self.updated_at.isoformat() if self.updated_at else None
+        }

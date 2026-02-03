@@ -387,3 +387,32 @@ class ComponentVersionResponse(BaseModel):
 class ComponentVersionSwitch(BaseModel):
     """Switch to specific version request"""
     changeSummary: Optional[str] = "切换到历史版本"
+
+
+# ============ Offline Simulation Schemas ============
+
+class OfflineSimulationCreate(BaseModel):
+    """Create offline simulation request"""
+    name: str = Field(..., min_length=1, max_length=100)
+    description: Optional[str] = None
+
+
+class OfflineSimulationResponse(BaseModel):
+    """Offline simulation response"""
+    id: str
+    name: str
+    description: Optional[str]
+    trajectoryPath: str
+    backgroundImage: Optional[str]
+    frameCount: int
+    duration: int
+    createdAt: Optional[datetime]
+    updatedAt: Optional[datetime]
+
+
+class OfflineSimulationList(BaseModel):
+    """Offline simulation list response"""
+    items: List["OfflineSimulationResponse"]
+    total: int
+    page: int
+    size: int
