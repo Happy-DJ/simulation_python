@@ -5,40 +5,55 @@
       :selected-simulation-id="selectedSimulationId"
       v-model:view-mode="viewMode"
       v-model:search="search"
-      :filtered-entities="filteredEntities"
+      :filtered-entities="displayEntities"
       :selected-entity-id="selectedEntityId"
       v-model:entity-view-mode="entityViewMode"
       v-model:entity-search="entitySearch"
       :get-scenario-name="getScenarioName"
       @select-simulation="onSelectSimulation"
       @select-entity="selectEntity"
+      @select-offline="handleSelectOffline"
       @refresh="refreshSimulations"
       @go-to-scenario="goToScenario"
     />
 
     <div class="main-canvas">
       <SimulationToolbar
-        :is-playing="isPlaying"
-        v-model:speed="speed"
-        :speed-options="speedOptions"
-        v-model:current-time="currentTime"
-        :duration="duration"
-        :format-time="formatTime"
-        @toggle-play="togglePlay"
-        @step-forward="stepForward"
-        @step-backward="stepBackward"
-        @time-change="onTimeChange"
+        :is-playing="displayIsPlaying"
+        v-model:speed="displaySpeed"
+        :speed-options="displaySpeedOptions"
+        v-model:current-time="displayCurrentTime"
+        :duration="displayDuration"
+        :format-time="displayFormatTime"
+        :show-view-toggle="isOfflineMode"
+        @toggle-play="handleTogglePlay"
+        @step-forward="handleStepForward"
+        @step-backward="handleStepBackward"
+        @time-change="handleTimeChange"
+        @view-mode-change="handleViewModeChange"
       />
 
+      <!-- 2D Canvas (online or offline) -->
       <SimulationCanvas
+        v-if="canvasViewMode === '2d'"
         :stage-cfg="stageCfg"
-        :bg-image="bgImage"
+        :bg-image="displayBgImage"
         :bg-config="bgConfig"
-        :filtered-entities="filteredEntities"
+        :filtered-entities="displayEntities"
+        :mode="isOfflineMode ? 'offline' : 'online'"
+      />
+
+      <!-- 3D Canvas (offline only, lazy loaded) -->
+      <Simulation3DCanvas
+        v-else-if="canvasViewMode === '3d' && isOfflineMode"
+        :entities="displayEntities"
+        :background-image="offlineStore.currentSimulation?.backgroundImage"
       />
     </div>
 
+    <!-- Charts (online mode only) -->
     <SimulationCharts
+      v-if="!isOfflineMode"
       :statistics="statistics"
       :chart-option="chartOption"
       :entity-timeline="entityTimeline"
@@ -48,7 +63,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, provide } from "vue"
+import { ref, computed, onMounted, provide, defineAsyncComponent } from "vue"
 import { useRouter } from "vue-router"
 import * as echarts from "echarts"
 
@@ -60,6 +75,14 @@ import SimulationCharts from "./simulation/SimulationCharts.vue"
 import { useSimulationData } from "./simulation/composables/useSimulationData"
 import { useSimulationPlayer } from "./simulation/composables/useSimulationPlayer"
 import { useSimulationCharts } from "./simulation/composables/useSimulationCharts"
+import { useOfflineSimulationStore } from "@/stores/offlineSimulation"
+import { useOfflineSimulationPlayer } from "./simulation/composables/useOfflineSimulationPlayer"
+import type { OfflineSimulationItem } from "@/types"
+
+// Lazy load 3D canvas (only when needed)
+const Simulation3DCanvas = defineAsyncComponent(
+  () => import("./simulation/Simulation3DCanvas.vue")
+)
 
 // Must preserve provide("echarts", echarts) as per plan
 provide("echarts", echarts)
@@ -70,7 +93,13 @@ const goToScenario = () => {
   router.push('/scenario')
 }
 
-// Data Composable
+// ============ Offline Simulation State ============
+const offlineStore = useOfflineSimulationStore()
+const offlinePlayer = useOfflineSimulationPlayer()
+const isOfflineMode = ref(false)
+const canvasViewMode = ref<'2d' | '3d'>('2d')
+
+// ============ Online Simulation (Data Composable) ============
 const {
   viewMode,
   entityViewMode,
@@ -100,7 +129,7 @@ const {
 // Derived state for player
 const duration = computed(() => selectedSimulation.value?.duration || 86400)
 
-// Player Composable
+// Player Composable (online)
 const {
   currentTime,
   speed,
@@ -117,8 +146,95 @@ const {
 // Charts Composable
 const { chartOption } = useSimulationCharts(statistics)
 
-// View Logic
+// ============ Unified Display State (online/offline) ============
+
+// Entities: use offline player entities when in offline mode
+const displayEntities = computed(() => {
+  if (isOfflineMode.value) {
+    return offlinePlayer.currentEntities.value
+  }
+  return filteredEntities.value
+})
+
+// Background image: use offline store when in offline mode
+const displayBgImage = computed(() => {
+  if (isOfflineMode.value) {
+    // For offline mode, bgImage is handled by Simulation3DCanvas via backgroundImage prop
+    // For 2D canvas, we still use the online bgImage (could be enhanced later)
+    return bgImage.value
+  }
+  return bgImage.value
+})
+
+// Playback state: route to appropriate player
+const displayIsPlaying = computed(() => {
+  return isOfflineMode.value ? offlinePlayer.isPlaying.value : isPlaying.value
+})
+
+const displaySpeed = computed({
+  get: () => isOfflineMode.value ? offlinePlayer.playbackSpeed.value : speed.value,
+  set: (val) => {
+    if (isOfflineMode.value) {
+      offlinePlayer.setSpeed(val)
+    } else {
+      speed.value = val
+    }
+  }
+})
+
+const displaySpeedOptions = computed(() => {
+  return isOfflineMode.value ? offlinePlayer.speedOptions : speedOptions
+})
+
+const displayCurrentTime = computed({
+  get: () => isOfflineMode.value ? offlinePlayer.currentFrameIndex.value : currentTime.value,
+  set: (val) => {
+    if (isOfflineMode.value) {
+      offlinePlayer.seekTo(val)
+    } else {
+      currentTime.value = val
+    }
+  }
+})
+
+const displayDuration = computed(() => {
+  return isOfflineMode.value ? offlinePlayer.totalFrames.value - 1 : duration.value
+})
+
+const displayFormatTime = computed(() => {
+  if (isOfflineMode.value) {
+    // For offline mode, show frame index or sim time
+    return (t: number) => {
+      const simTime = offlinePlayer.currentSimTime.value
+      return simTime || `Frame ${t}`
+    }
+  }
+  return formatTime
+})
+
+// ============ Event Handlers ============
+
+// Handle offline simulation selection
+async function handleSelectOffline(item: OfflineSimulationItem) {
+  // Load trajectory data
+  await offlineStore.loadTrajectory(item.id)
+  offlinePlayer.loadTrajectory(offlineStore.currentTrajectory)
+  
+  // Switch to offline mode
+  isOfflineMode.value = true
+  canvasViewMode.value = '2d'
+  
+  // Clear online selection
+  selectedSimulationId.value = null
+  selectedEntityId.value = null
+}
+
+// Handle online simulation selection
 const onSelectSimulation = async (id: string) => {
+  // Switch to online mode
+  isOfflineMode.value = false
+  canvasViewMode.value = '2d'
+  
   selectedSimulationId.value = id
   selectedEntityId.value = null
   entityTimeline.value = []
@@ -131,7 +247,44 @@ const onSelectSimulation = async (id: string) => {
   await loadBackground()
 }
 
-// Lifecycle
+// Unified playback controls
+function handleTogglePlay() {
+  if (isOfflineMode.value) {
+    offlinePlayer.togglePlay()
+  } else {
+    togglePlay()
+  }
+}
+
+function handleStepForward() {
+  if (isOfflineMode.value) {
+    offlinePlayer.stepForward()
+  } else {
+    stepForward()
+  }
+}
+
+function handleStepBackward() {
+  if (isOfflineMode.value) {
+    offlinePlayer.stepBackward()
+  } else {
+    stepBackward()
+  }
+}
+
+function handleTimeChange() {
+  if (!isOfflineMode.value) {
+    onTimeChange()
+  }
+  // Offline mode: seekTo already called via displayCurrentTime setter
+}
+
+// Handle 2D/3D view mode change
+function handleViewModeChange(mode: '2d' | '3d') {
+  canvasViewMode.value = mode
+}
+
+// ============ Lifecycle ============
 onMounted(async () => {
   await refreshSimulations()
 })
