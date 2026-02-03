@@ -1,5 +1,23 @@
 <template>
   <div class="canvas-toolbar">
+    <!-- View Mode Toggle (only for offline simulation) -->
+    <el-button-group v-if="showViewToggle" class="view-mode-toggle">
+      <el-button
+        size="small"
+        :type="viewMode === '2d' ? 'primary' : 'default'"
+        @click="handleViewModeChange('2d')"
+      >
+        2D
+      </el-button>
+      <el-button
+        size="small"
+        :type="viewMode === '3d' ? 'primary' : 'default'"
+        @click="handleViewModeChange('3d')"
+      >
+        3D
+      </el-button>
+    </el-button-group>
+
     <el-button-group>
       <el-button size="small" @click="$emit('stepBackward')">
         <el-icon><ArrowLeft /></el-icon>
@@ -41,25 +59,39 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
 import { VideoPlay, VideoPause, ArrowLeft, ArrowRight } from "@element-plus/icons-vue"
 
-defineProps<{
+interface Props {
   isPlaying: boolean
   speed: number
   speedOptions: number[]
   currentTime: number
   duration: number
   formatTime: (t: number) => string
-}>()
+  showViewToggle?: boolean
+}
 
-defineEmits<{
+const props = withDefaults(defineProps<Props>(), {
+  showViewToggle: false
+})
+
+const emit = defineEmits<{
   (e: 'togglePlay'): void
   (e: 'stepForward'): void
   (e: 'stepBackward'): void
   (e: 'update:speed', val: number): void
   (e: 'update:currentTime', val: number): void
   (e: 'timeChange'): void
+  (e: 'view-mode-change', mode: '2d' | '3d'): void
 }>()
+
+const viewMode = ref<'2d' | '3d'>('2d')
+
+function handleViewModeChange(mode: '2d' | '3d') {
+  viewMode.value = mode
+  emit('view-mode-change', mode)
+}
 </script>
 
 <style scoped lang="scss">
@@ -71,6 +103,10 @@ defineEmits<{
   background: var(--toolbar-bg);
   border-bottom: 1px solid var(--border-color);
   position: relative;
+}
+
+.view-mode-toggle {
+  margin-right: auto;
 }
 
 .time-display {
