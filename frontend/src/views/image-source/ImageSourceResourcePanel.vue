@@ -4,7 +4,55 @@
       <div class="panel-title">资源库</div>
 
       <div class="library-content">
+        <!-- Skeleton when loading -->
+        <div v-if="loading" class="tree-skeleton">
+          <el-skeleton animated :throttle="200">
+            <template #template>
+              <!-- Category 1 -->
+              <div class="skeleton-category">
+                <el-skeleton-item variant="circle" class="skeleton-icon" />
+                <el-skeleton-item variant="text" class="skeleton-category-text" />
+              </div>
+              <div class="skeleton-leaf">
+                <el-skeleton-item variant="circle" class="skeleton-icon-sm" />
+                <el-skeleton-item variant="text" class="skeleton-leaf-text" />
+              </div>
+              <div class="skeleton-leaf">
+                <el-skeleton-item variant="circle" class="skeleton-icon-sm" />
+                <el-skeleton-item variant="text" class="skeleton-leaf-text-short" />
+              </div>
+              <!-- Category 2 -->
+              <div class="skeleton-category">
+                <el-skeleton-item variant="circle" class="skeleton-icon" />
+                <el-skeleton-item variant="text" class="skeleton-category-text-short" />
+              </div>
+              <div class="skeleton-leaf">
+                <el-skeleton-item variant="circle" class="skeleton-icon-sm" />
+                <el-skeleton-item variant="text" class="skeleton-leaf-text" />
+              </div>
+              <div class="skeleton-leaf">
+                <el-skeleton-item variant="circle" class="skeleton-icon-sm" />
+                <el-skeleton-item variant="text" class="skeleton-leaf-text-short" />
+              </div>
+              <div class="skeleton-leaf">
+                <el-skeleton-item variant="circle" class="skeleton-icon-sm" />
+                <el-skeleton-item variant="text" class="skeleton-leaf-text" />
+              </div>
+              <!-- Category 3 -->
+              <div class="skeleton-category">
+                <el-skeleton-item variant="circle" class="skeleton-icon" />
+                <el-skeleton-item variant="text" class="skeleton-category-text" />
+              </div>
+              <div class="skeleton-leaf">
+                <el-skeleton-item variant="circle" class="skeleton-icon-sm" />
+                <el-skeleton-item variant="text" class="skeleton-leaf-text-short" />
+              </div>
+            </template>
+          </el-skeleton>
+        </div>
+        <!-- Actual tree when not loading -->
         <el-tree
+          v-else
           :data="treeData"
           :props="treeProps"
           :default-expanded-keys="expandedKeys"
@@ -42,9 +90,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { Folder, FolderOpen } from 'lucide-vue-next'
 import type { VueIconComponent } from '@/types'
+
 interface ResourceItem {
   id: string
   name: string
@@ -65,18 +114,11 @@ interface TreeNodeData {
   resource?: ResourceItem
 }
 
-// Category definition
-interface CategoryDef {
-  key: string
-  label: string
-  iconColor: string
-}
-
 const props = defineProps<{
   visible: boolean
   activeCollapseNames: string[]
-  runwayResources: ResourceItem[]
-  terminalResources: ResourceItem[]
+  treeData: TreeNodeData[]
+  loading?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -94,42 +136,6 @@ const treeProps = {
   children: 'children',
   label: 'label'
 }
-
-// Category definitions with colors
-const categories: CategoryDef[] = [
-  { key: 'facilities', label: '飞行区设施', iconColor: 'var(--success-color)' },
-  { key: 'terminal', label: '航站楼设施', iconColor: 'var(--warning-color)' }
-]
-
-// Build tree data from resources
-const treeData = computed<TreeNodeData[]>(() => {
-  const resourceMap: Record<string, ResourceItem[]> = {
-    facilities: props.runwayResources,
-    terminal: props.terminalResources
-  }
-
-  return categories
-    .map((category) => {
-      const resources = resourceMap[category.key] || []
-
-      return {
-        id: category.key,
-        label: category.label,
-        isLeaf: false,
-        iconColor: category.iconColor,
-        children: resources.map((res) => ({
-          id: res.id,
-          label: res.name,
-          isLeaf: true,
-          iconColor: res.iconColor || 'var(--text-color-secondary)',
-          backgroundColor: res.backgroundColor || 'transparent',
-          icon: res.icon,
-          resource: res
-        }))
-      }
-    })
-    .filter((cat) => cat.children && cat.children.length > 0)
-})
 
 // Get icon for tree node
 const getNodeIcon = (data: TreeNodeData): VueIconComponent => {
@@ -440,5 +446,57 @@ watch(
 .panel-toggle-btn:hover {
   color: var(--primary-color);
   background: var(--hover-bg);
+}
+
+/* Tree Skeleton Styles */
+.tree-skeleton {
+  padding: 8px 12px;
+
+  .skeleton-category {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 4px;
+  }
+
+  .skeleton-leaf {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 4px;
+    margin-left: 24px;
+  }
+
+  .skeleton-icon {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+
+  .skeleton-icon-sm {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+
+  .skeleton-category-text {
+    width: 80px;
+    height: 14px;
+  }
+
+  .skeleton-category-text-short {
+    width: 60px;
+    height: 14px;
+  }
+
+  .skeleton-leaf-text {
+    width: 100px;
+    height: 12px;
+  }
+
+  .skeleton-leaf-text-short {
+    width: 70px;
+    height: 12px;
+  }
 }
 </style>

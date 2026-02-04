@@ -30,10 +30,41 @@
 
     <!-- Card View -->
     <div v-if="viewMode === 'card'" class="card-view-container">
-      <div v-if="filteredList.length === 0" class="empty-state">
-        暂无数据
+      <!-- Skeleton loading for card view -->
+      <div v-if="store.loading" class="component-grid">
+        <div v-for="i in 6" :key="i" class="component-card skeleton-card">
+          <el-skeleton animated :throttle="200">
+            <template #template>
+              <div class="card-icon-section">
+                <el-skeleton-item variant="rect" class="skeleton-icon-large" />
+              </div>
+              <div class="card-info-section">
+                <div class="info-row main-row">
+                  <el-skeleton-item variant="text" class="skeleton-title" />
+                  <el-skeleton-item variant="rect" class="skeleton-switch" />
+                </div>
+                <div class="info-row secondary-row">
+                  <el-skeleton-item variant="text" class="skeleton-code" />
+                  <div class="skeleton-tags">
+                    <el-skeleton-item variant="rect" class="skeleton-tag" />
+                    <el-skeleton-item variant="rect" class="skeleton-tag" />
+                  </div>
+                </div>
+              </div>
+              <div class="card-footer skeleton-footer">
+                <el-skeleton-item variant="text" class="skeleton-btn" />
+                <el-skeleton-item variant="text" class="skeleton-btn" />
+                <el-skeleton-item variant="text" class="skeleton-btn" />
+              </div>
+            </template>
+          </el-skeleton>
+        </div>
       </div>
-      <div class="component-grid">
+      <template v-else>
+        <div v-if="filteredList.length === 0" class="empty-state">
+          暂无数据
+        </div>
+        <div class="component-grid">
         <div v-for="comp in filteredList" :key="comp.id" class="component-card">
           <!-- Icon centered and enlarged -->
           <div class="card-icon-section">
@@ -75,11 +106,42 @@
           </div>
         </div>
       </div>
+      </template>
     </div>
 
     <!-- List View -->
+    <!-- Skeleton loading for table view -->
+    <div v-if="viewMode !== 'card' && store.loading" class="table-skeleton">
+      <el-skeleton animated :throttle="200">
+        <template #template>
+          <div class="skeleton-table-header">
+            <el-skeleton-item variant="text" class="skeleton-th" />
+            <el-skeleton-item variant="text" class="skeleton-th-wide" />
+            <el-skeleton-item variant="text" class="skeleton-th" />
+            <el-skeleton-item variant="text" class="skeleton-th" />
+            <el-skeleton-item variant="text" class="skeleton-th" />
+            <el-skeleton-item variant="text" class="skeleton-th" />
+            <el-skeleton-item variant="text" class="skeleton-th" />
+          </div>
+          <div v-for="i in 5" :key="i" class="skeleton-table-row">
+            <el-skeleton-item variant="rect" class="skeleton-cell-icon" />
+            <el-skeleton-item variant="text" class="skeleton-cell-name" />
+            <el-skeleton-item variant="rect" class="skeleton-cell-tag" />
+            <el-skeleton-item variant="rect" class="skeleton-cell-tag" />
+            <el-skeleton-item variant="text" class="skeleton-cell-code" />
+            <el-skeleton-item variant="rect" class="skeleton-cell-version" />
+            <el-skeleton-item variant="rect" class="skeleton-cell-switch" />
+            <div class="skeleton-cell-actions">
+              <el-skeleton-item variant="text" class="skeleton-action" />
+              <el-skeleton-item variant="text" class="skeleton-action" />
+              <el-skeleton-item variant="text" class="skeleton-action" />
+            </div>
+          </div>
+        </template>
+      </el-skeleton>
+    </div>
     <el-table
-      v-else
+      v-else-if="viewMode !== 'card'"
       :data="filteredList"
       class="cyber-table"
       row-key="id"
@@ -169,6 +231,7 @@ const searchQuery = ref('')
 const statusFilter = ref('')
 const viewMode = ref('card') // Default to card view
 const loadingIds = ref<string[]>([])
+const deletingId = ref<string | null>(null)
 
 const lucideIconMap: Record<string, VueIconComponent> = {
   Box: LucideIcons.Box,
@@ -240,10 +303,26 @@ const handleDelete = async (row: ComponentItem) => {
       type: 'warning',
       confirmButtonText: '确认删除',
       confirmButtonClass: 'el-button--danger',
-      cancelButtonText: '取消'
+      cancelButtonText: '取消',
+      beforeClose: async (action, instance, done) => {
+        if (action === 'confirm') {
+          instance.confirmButtonLoading = true
+          deletingId.value = row.id
+          try {
+            await store.deleteComponent(row.id)
+            ElMessage.success('删除成功')
+            done()
+          } catch (e) {
+            ElMessage.error('删除失败')
+          } finally {
+            instance.confirmButtonLoading = false
+            deletingId.value = null
+          }
+        } else {
+          done()
+        }
+      }
     })
-    await store.deleteComponent(row.id)
-    ElMessage.success('删除成功')
   } catch (e) {
     // Cancelled
   }
@@ -292,6 +371,145 @@ const handleDelete = async (row: ComponentItem) => {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
     gap: 20px;
+  }
+
+  // Skeleton styles for card view
+  .skeleton-card {
+    .card-icon-section {
+      display: flex;
+      justify-content: center;
+      padding: 16px 0 20px;
+      
+      .skeleton-icon-large {
+        width: 80px;
+        height: 80px;
+        border-radius: 16px;
+      }
+    }
+    
+    .card-info-section {
+      .skeleton-title {
+        width: 60%;
+        height: 18px;
+      }
+      
+      .skeleton-switch {
+        width: 40px;
+        height: 20px;
+        border-radius: 10px;
+      }
+      
+      .skeleton-code {
+        width: 80px;
+        height: 14px;
+      }
+      
+      .skeleton-tags {
+        display: flex;
+        gap: 6px;
+        
+        .skeleton-tag {
+          width: 50px;
+          height: 20px;
+          border-radius: 3px;
+        }
+      }
+    }
+    
+    .skeleton-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 12px;
+      
+      .skeleton-btn {
+        width: 32px;
+        height: 14px;
+      }
+    }
+  }
+
+  // Skeleton styles for table view
+  .table-skeleton {
+    flex: 1;
+    padding: 0 8px;
+    
+    .skeleton-table-header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 12px 16px;
+      background: var(--card-bg);
+      border-radius: 4px 4px 0 0;
+      border-bottom: 1px solid var(--el-border-color-lighter);
+      
+      .skeleton-th {
+        width: 80px;
+        height: 14px;
+      }
+      
+      .skeleton-th-wide {
+        width: 120px;
+        height: 14px;
+      }
+    }
+    
+    .skeleton-table-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border-color);
+      
+      &:nth-child(odd) {
+        background: var(--el-fill-color-lighter);
+      }
+      
+      .skeleton-cell-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 8px;
+        flex-shrink: 0;
+      }
+      
+      .skeleton-cell-name {
+        width: 120px;
+        height: 16px;
+      }
+      
+      .skeleton-cell-tag {
+        width: 60px;
+        height: 22px;
+        border-radius: 3px;
+      }
+      
+      .skeleton-cell-code {
+        width: 100px;
+        height: 14px;
+      }
+      
+      .skeleton-cell-version {
+        width: 45px;
+        height: 22px;
+        border-radius: 3px;
+      }
+      
+      .skeleton-cell-switch {
+        width: 50px;
+        height: 22px;
+        border-radius: 11px;
+      }
+      
+      .skeleton-cell-actions {
+        display: flex;
+        gap: 12px;
+        margin-left: auto;
+        
+        .skeleton-action {
+          width: 32px;
+          height: 14px;
+        }
+      }
+    }
   }
 
   .component-card {

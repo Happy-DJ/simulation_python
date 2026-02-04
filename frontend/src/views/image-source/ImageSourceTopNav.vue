@@ -22,6 +22,7 @@
               <div class="source-option-actions">
                 <span class="source-option-time">{{ formatTime(source.updatedAt) }}</span>
                 <el-button
+                  v-if="source.id !== currentSourceId"
                   class="delete-btn"
                   type="danger"
                   :icon="Delete"
@@ -193,12 +194,23 @@ const handleDelete = async (source: { id: string; name: string }, event: Event) 
 }
 
 .delete-btn {
-  opacity: 0.6;
+  opacity: 0;
   transition: opacity 0.2s;
+  padding: 4px;
+  margin-left: auto;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--el-color-danger) !important;
   
   &:hover {
     opacity: 1;
+    background: transparent !important;
   }
+}
+
+.source-option:hover .delete-btn {
+  opacity: 0.7;
 }
 
 .add-source-btn {

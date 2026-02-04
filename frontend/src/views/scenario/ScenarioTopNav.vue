@@ -21,7 +21,18 @@
           >
             <div class="scenario-option">
               <span class="scenario-option-name">{{ s.name }}</span>
-              <span class="scenario-option-time">{{ formatTime(s.updatedAt) }}</span>
+              <div class="scenario-option-actions">
+                <span class="scenario-option-time">{{ formatTime(s.updatedAt) }}</span>
+                <el-button
+                  v-if="s.id !== currentScenarioId"
+                  class="delete-btn"
+                  type="danger"
+                  :icon="Delete"
+                  circle
+                  size="small"
+                  @click="handleDelete(s, $event)"
+                />
+              </div>
             </div>
           </el-option>
         </el-select>
@@ -71,7 +82,11 @@
 </template>
 
 <script setup lang="ts">
-import { ArrowLeft, Plus, Check, Document, VideoPlay, Setting } from '@element-plus/icons-vue'
+import { ArrowLeft, Plus, Check, Document, VideoPlay, Setting, Delete } from '@element-plus/icons-vue'
+import { ElMessageBox, ElMessage } from 'element-plus'
+import { useScenarioStore } from '@/stores/scenario'
+
+const scenarioStore = useScenarioStore()
 
 defineProps<{
   currentScenarioId: string
@@ -79,7 +94,7 @@ defineProps<{
   formatTime: (time?: string) => string
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   (e: 'selectScenario', id: string): void
   (e: 'openCreate'): void
   (e: 'saveScenario'): void
@@ -87,6 +102,38 @@ defineEmits<{
   (e: 'goNext'): void
   (e: 'openSettings'): void
 }>()
+
+const handleDelete = async (scenario: { id: string; name: string }, event: Event) => {
+  event.stopPropagation()
+  
+  try {
+    await ElMessageBox.confirm(
+      `确定删除场景 "${scenario.name}"?`,
+      '确认删除',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning',
+      }
+    )
+    
+    await scenarioStore.deleteScenario(scenario.id)
+    ElMessage.success('删除成功')
+    
+    // Auto-select next scenario or clear selection if deleted current scenario
+    if (scenarioStore.scenarios.length > 0) {
+      const nextScenario = scenarioStore.scenarios[0]
+      emit('selectScenario', nextScenario.id)
+    } else {
+      emit('selectScenario', '')
+    }
+  } catch (error) {
+    // User cancelled deletion
+    if (error !== 'cancel') {
+      ElMessage.error('删除失败')
+    }
+  }
+}
 </script>
 
 <style scoped lang="scss">
@@ -157,9 +204,35 @@ defineEmits<{
   flex: 1;
 }
 
+.scenario-option-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .scenario-option-time {
   font-size: 11px;
   color: var(--text-color-secondary);
+}
+
+.delete-btn {
+  opacity: 0;
+  transition: opacity 0.2s;
+  padding: 4px;
+  margin-left: auto;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--el-color-danger) !important;
+  
+  &:hover {
+    opacity: 1;
+    background: transparent !important;
+  }
+}
+
+.scenario-option:hover .delete-btn {
+  opacity: 0.7;
 }
 
 .step-progress {

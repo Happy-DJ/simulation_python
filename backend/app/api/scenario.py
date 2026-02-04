@@ -383,6 +383,7 @@ async def _fetch_available_components(db: AsyncSession, scope: Optional[str] = N
             "name": item.name,
             "description": item.description or "",
             "category": categories.get(item.category_id) or "custom",
+            "categoryId": item.category_id,
             "icon": item.icon or "collection",
             "iconColor": item.icon_color,
             "backgroundColor": item.background_color,

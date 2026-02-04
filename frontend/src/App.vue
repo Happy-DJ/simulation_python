@@ -5,7 +5,7 @@
         <el-header class="app-header">
           <div class="logo">
             <el-icon><Monitor /></el-icon>
-            <span>仿真推演平台</span>
+            <span>数字孪生二代平台</span>
           </div>
           <el-menu :default-active="activeMenu" mode="horizontal" :ellipsis="false" router class="main-menu">
             <el-menu-item index="/image-source">

@@ -40,9 +40,9 @@
     </el-select>
     
     <div class="time-display">
-      <span>{{ formatTime(currentTime) }}</span>
+      <span>{{ formatTime(currentTime, false) }}</span>
       <span class="divider">/</span>
-      <span>{{ formatTime(duration) }}</span>
+      <span>{{ formatTime(duration, true) }}</span>
     </div>
 
     <div class="timeline-bar-wrapper">
@@ -51,6 +51,7 @@
         :min="0"
         :max="duration"
         :step="1"
+        :format-tooltip="(val: number) => formatTime(val, false)"
         @input="$emit('update:currentTime', $event)"
         @change="$emit('timeChange')"
       />
@@ -68,7 +69,7 @@ interface Props {
   speedOptions: number[]
   currentTime: number
   duration: number
-  formatTime: (t: number) => string
+  formatTime: (t: number, isTotal?: boolean) => string
   showViewToggle?: boolean
 }
 

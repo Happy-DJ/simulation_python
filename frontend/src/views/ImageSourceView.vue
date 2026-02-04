@@ -20,8 +20,8 @@
         <ImageSourceResourcePanel
           v-model:visible="resourcePanelVisible"
           v-model:active-collapse-names="activeCollapseNames"
-          :runway-resources="runwayResources"
-          :terminal-resources="terminalResources"
+          :tree-data="resourceTreeData"
+          :loading="componentStore.loading"
           @drag-start="onPanelDragStart"
           @drag-end="onPanelDragEnd"
         />
@@ -133,10 +133,14 @@ import { useImageSourceResources } from './image-source/composables/useImageSour
 import { useImageSourcePaths } from './image-source/composables/useImageSourcePaths'
 import { useImageSourceInputs } from './image-source/composables/useImageSourceInputs'
 
+// Store
+import { useComponentStore } from '@/stores/component'
+import { CATEGORY_LABEL_MAP } from '@/utils/componentLabels'
+
 import type { PathItem, PathPoint, ResourceItem, VueIconComponent } from '@/types'
-import api from '@/api'
 
 const router = useRouter()
+const componentStore = useComponentStore()
 
 // Refs for template
 import type { KonvaStageRef, KonvaStageRuntime, KonvaStageEvent, KonvaPathLineClickEvent } from '@/types'
@@ -273,26 +277,7 @@ const canvasSettings = reactive<CanvasSettings>({
 const dragType = ref<string | null>(null)
 const dragPosition = ref<{ x: number; y: number } | null>(null)
 
-// Hardcoded fallback resources
-const hardcodedRunwayResources = [
-  { id: 'runway', name: '跑道', icon: RectangleHorizontal },
-  { id: 'runway_head', name: '跑道头', icon: Flag }
-]
-
-const hardcodedTerminalResources = [
-  { id: 'stand', name: '机位', icon: Plane },
-  { id: 'gate', name: '登机口', icon: DoorOpen }
-]
-
-// Dynamic resources from API
-interface DynamicResource {
-  id: string
-  name: string
-  icon?: string
-  type?: string
-}
-const dynamicResources = ref<DynamicResource[]>([])
-
+// Lucide icon map for dynamic icon resolution
 const lucideIconMap: Record<string, VueIconComponent> = {
   Box,
   Flag,
@@ -302,55 +287,89 @@ const lucideIconMap: Record<string, VueIconComponent> = {
 }
 
 // Helper function to map icon string to Vue component
-const getIcon = (iconName: string): VueIconComponent => {
+const getIcon = (iconName?: string): VueIconComponent => {
+  if (!iconName) return Box
   return lucideIconMap[iconName] || Box
 }
 
-// Merged resources (hardcoded + dynamic)
-const runwayResources = computed(() => {
-  // Filter dynamic resources that match runway types
-  const dynamic = dynamicResources.value
-    .filter(r => {
-      const type = (r.type || r.id).toLowerCase()
-      return type.includes('runway') || type === 'runway_head'
-    })
-    .map(r => ({
-      id: r.id,
-      name: r.name,
-      icon: getIcon(r.icon || 'Box')
-    }))
-  return [...hardcodedRunwayResources, ...dynamic]
+// 从组件库获取图源资源分类和组件
+const imageSourceCategories = computed(() => {
+  return componentStore.categories.filter(c => c.type === 'image_source')
 })
 
-const terminalResources = computed(() => {
-  // Filter dynamic resources that match terminal types
-  const dynamic = dynamicResources.value
-    .filter(r => {
-      const type = (r.type || r.id).toLowerCase()
-      return type === 'stand' || type === 'gate' || type.includes('terminal')
-    })
-    .map(r => ({
-      id: r.id,
-      name: r.name,
-      icon: getIcon(r.icon || 'Box')
-    }))
-  return [...hardcodedTerminalResources, ...dynamic]
+const imageSourceComponents = computed(() => {
+  return componentStore.components.filter(c => c.type === 'image_source' && c.status === 'enabled')
 })
 
-// Fetch dynamic image_source components from API
-const fetchImageSourceComponents = async () => {
-  try {
-    const res = await api.get('/api/components?type=image_source')
-    if (res && Array.isArray(res)) {
-      dynamicResources.value = res.map((comp: { code: string; name: string; icon?: string }) => ({
+// 构建资源树数据，按分类组织
+interface ResourceTreeNode {
+  id: string
+  label: string
+  isLeaf: boolean
+  iconColor?: string
+  backgroundColor?: string
+  icon?: VueIconComponent
+  children?: ResourceTreeNode[]
+  resource?: { id: string; name: string; icon: VueIconComponent; iconColor?: string; backgroundColor?: string }
+}
+
+const resourceTreeData = computed<ResourceTreeNode[]>(() => {
+  // 按分类组织组件
+  const categoryMap = new Map<string, ResourceTreeNode>()
+  
+  // 先创建分类节点
+  for (const category of imageSourceCategories.value) {
+    const categoryLabel = CATEGORY_LABEL_MAP[category.code] || category.name
+    categoryMap.set(category.id, {
+      id: category.id,
+      label: categoryLabel,
+      isLeaf: false,
+      iconColor: category.iconColor || 'var(--warning-color)',
+      children: []
+    })
+  }
+  
+  // 将组件添加到对应分类
+  for (const comp of imageSourceComponents.value) {
+    const categoryNode = categoryMap.get(comp.categoryId || '')
+    if (categoryNode && categoryNode.children) {
+      categoryNode.children.push({
         id: comp.code,
-        name: comp.name,
-        icon: comp.icon
-      }))
+        label: comp.name,
+        isLeaf: true,
+        iconColor: comp.iconColor,
+        backgroundColor: comp.backgroundColor,
+        icon: getIcon(comp.icon),
+        resource: {
+          id: comp.code,
+          name: comp.name,
+          icon: getIcon(comp.icon),
+          iconColor: comp.iconColor,
+          backgroundColor: comp.backgroundColor
+        }
+      })
     }
+  }
+  
+  // 过滤掉没有子节点的分类，并按 sortOrder 排序
+  return Array.from(categoryMap.values())
+    .filter(cat => cat.children && cat.children.length > 0)
+    .sort((a, b) => {
+      const catA = imageSourceCategories.value.find(c => c.id === a.id)
+      const catB = imageSourceCategories.value.find(c => c.id === b.id)
+      return (catA?.sortOrder || 0) - (catB?.sortOrder || 0)
+    })
+})
+
+// 获取图源组件数据
+const fetchImageSourceComponentData = async () => {
+  try {
+    await Promise.all([
+      componentStore.fetchCategories('image_source'),
+      componentStore.fetchComponents({ type: 'image_source', status: 'enabled' })
+    ])
   } catch (error) {
     console.error('Failed to fetch image_source components:', error)
-    // Fallback to hardcoded resources on error
   }
 }
 
@@ -768,8 +787,8 @@ watch(selectedRes, (newRes) => {
 
 // Lifecycle
 onMounted(async () => {
-  // Fetch dynamic resources first
-  await fetchImageSourceComponents()
+  // Fetch dynamic resources from component store
+  await fetchImageSourceComponentData()
   
   initData()
   window.addEventListener('resize', updateStageSize)

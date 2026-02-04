@@ -7,10 +7,41 @@
       </el-button>
     </div>
 
+    <!-- Skeleton loading state -->
+    <div v-if="store.loading" class="tree-skeleton">
+      <el-skeleton animated :throttle="200">
+        <template #template>
+          <div class="skeleton-tree-item">
+            <el-skeleton-item variant="circle" class="skeleton-icon" />
+            <el-skeleton-item variant="text" class="skeleton-text" />
+          </div>
+          <div class="skeleton-tree-item indent-1">
+            <el-skeleton-item variant="circle" class="skeleton-icon" />
+            <el-skeleton-item variant="text" class="skeleton-text" />
+          </div>
+          <div class="skeleton-tree-item indent-1">
+            <el-skeleton-item variant="circle" class="skeleton-icon" />
+            <el-skeleton-item variant="text" class="skeleton-text-short" />
+          </div>
+          <div class="skeleton-tree-item indent-2">
+            <el-skeleton-item variant="circle" class="skeleton-icon" />
+            <el-skeleton-item variant="text" class="skeleton-text" />
+          </div>
+          <div class="skeleton-tree-item">
+            <el-skeleton-item variant="circle" class="skeleton-icon" />
+            <el-skeleton-item variant="text" class="skeleton-text-short" />
+          </div>
+        </template>
+      </el-skeleton>
+    </div>
+
     <el-tree
+      v-else
       ref="treeRef"
       :data="store.categoryTree"
       node-key="id"
+      :current-node-key="store.selectedCategoryId"
+      highlight-current
       default-expand-all
       draggable
       :allow-drop="allowDrop"
@@ -32,13 +63,13 @@
             </el-tag>
           </div>
           <div class="node-actions">
-            <el-button link size="small" @click.stop="handleAddChild(data)" v-if="node.level < 3 && !data.isBuiltin" class="action-btn add-btn">
+            <el-button link size="small" @click.stop="handleAddChild(data)" v-if="node.level < 3" class="action-btn add-btn">
               <el-icon><Plus /></el-icon>
             </el-button>
-            <el-button link size="small" @click.stop="handleEdit(data)" v-if="!data.isBuiltin" class="action-btn edit-btn">
+            <el-button link size="small" @click.stop="handleEdit(data)" class="action-btn edit-btn">
               <el-icon><Edit /></el-icon>
             </el-button>
-            <el-button link size="small" type="danger" @click.stop="handleDelete(data)" v-if="!data.isBuiltin" class="action-btn delete-btn">
+            <el-button link size="small" type="danger" @click.stop="handleDelete(data)" class="action-btn delete-btn">
               <el-icon><Delete /></el-icon>
             </el-button>
           </div>
@@ -64,12 +95,14 @@
         <el-form-item label="上级分类">
           <el-tree-select
             v-model="parentIdForNew"
-            :data="store.categoryTree"
+            :data="availableParentCategories"
+            :props="{ value: 'id', label: 'name', children: 'children', disabled: 'disabled' }"
+            value-key="id"
             check-strictly
             :render-after-expand="false"
             placeholder="根分类"
             clearable
-            :disabled="!!editingCategory"
+            :disabled="false"
             class="parent-tree-select"
           >
             <template #default="{ data }">
@@ -81,10 +114,10 @@
                 <span v-if="data.children && data.children.length > 0" class="tree-select-count">({{ data.children.length }})</span>
               </div>
             </template>
-          </el-tree-select>
+        </el-tree-select>
         </el-form-item>
         <el-form-item label="图标">
-          <el-popover placement="bottom" :width="320" trigger="click">
+          <el-popover placement="bottom" :width="320" trigger="click" :teleported="false" @show="scrollToSelectedIcon">
             <template #reference>
               <el-button class="icon-btn">
                 <el-icon v-if="form.icon" class="mr-2">
@@ -95,12 +128,13 @@
             </template>
             <div class="icon-picker-content">
               <el-input v-model="iconSearch" placeholder="搜索图标..." size="small" clearable class="mb-2" />
-              <div class="icon-grid">
+              <div ref="iconGridRef" class="icon-grid">
                 <div
                   v-for="icon in filteredIcons"
                   :key="icon"
                   class="icon-item"
                   :class="{ active: form.icon === icon }"
+                  :data-icon="icon"
                   @click="form.icon = icon"
                   :title="icon"
                 >
@@ -116,8 +150,8 @@
       </el-form>
       <template #footer>
         <span class="dialog-footer">
-          <el-button @click="dialogVisible = false">取消</el-button>
-          <el-button type="primary" @click="handleSubmit">确定</el-button>
+          <el-button @click="dialogVisible = false" :disabled="submitting">取消</el-button>
+          <el-button type="primary" @click="handleSubmit" :loading="submitting">确定</el-button>
         </span>
       </template>
     </el-dialog>
@@ -125,7 +159,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, reactive } from 'vue'
+import { ref, computed, reactive, nextTick } from 'vue'
 import { useComponentStore } from '@/stores/component'
 import { Plus, Edit, Delete } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -134,8 +168,10 @@ import type { ComponentCategory, VueIconComponent } from '@/types'
 
 const store = useComponentStore()
 const treeRef = ref()
+const iconGridRef = ref<HTMLElement | null>(null)
 const dialogVisible = ref(false)
 const editingCategory = ref<ComponentCategory | null>(null)
+const submitting = ref(false)
 const parentIdForNew = ref<string | null>(null)
 const iconSearch = ref('')
 
@@ -168,6 +204,154 @@ const filteredIcons = computed(() => {
   if (!iconSearch.value) return presetIcons
   const q = iconSearch.value.toLowerCase()
   return presetIcons.filter(i => i.toLowerCase().includes(q))
+})
+
+// 获取分类的层级（根分类为1）
+const getCategoryLevel = (categoryId: string | null): number => {
+  if (!categoryId) return 0
+  let level = 1
+  let currentId: string | null = categoryId
+  while (currentId) {
+    const category = store.categories.find(c => c.id === currentId)
+    if (!category || !category.parentId) break
+    currentId = category.parentId
+    level++
+  }
+  return level
+}
+
+// 获取分类子树的最大深度
+const getCategoryMaxDepth = (categoryId: string): number => {
+  const category = store.categoryTree.find(c => c.id === categoryId) || 
+    findCategoryInTree(store.categoryTree, categoryId)
+  if (!category) return 1
+  return getTreeDepth(category)
+}
+
+// 在树中查找分类
+const findCategoryInTree = (tree: ComponentCategory[], id: string): ComponentCategory | null => {
+  for (const node of tree) {
+    if (node.id === id) return node
+    if (node.children && node.children.length > 0) {
+      const found = findCategoryInTree(node.children, id)
+      if (found) return found
+    }
+  }
+  return null
+}
+
+// 计算树的深度
+const getTreeDepth = (node: ComponentCategory): number => {
+  if (!node.children || node.children.length === 0) return 1
+  return 1 + Math.max(...node.children.map(c => getTreeDepth(c)))
+}
+
+// 检查是否是后代分类（防止循环）
+const isDescendant = (ancestorId: string, descendantId: string): boolean => {
+  const ancestor = findCategoryInTree(store.categoryTree, ancestorId)
+  if (!ancestor) return false
+  
+  const checkDescendant = (node: ComponentCategory): boolean => {
+    if (node.id === descendantId) return true
+    if (node.children) {
+      return node.children.some(child => checkDescendant(child))
+    }
+    return false
+  }
+  
+  return checkDescendant(ancestor)
+}
+
+// 验证是否可以移动分类到目标父分类
+const canMoveToParent = (sourceId: string, targetId: string | null): { valid: boolean; error: string } => {
+  // 移动到根分类始终允许（只需检查深度）
+  if (!targetId) {
+    const sourceDepth = getCategoryMaxDepth(sourceId)
+    if (sourceDepth > 3) {
+      return { valid: false, error: '移动后将超出三级分类限制' }
+    }
+    return { valid: true, error: '' }
+  }
+  
+  // 不能移动到自己
+  if (sourceId === targetId) {
+    return { valid: false, error: '不能将分类移动到自身' }
+  }
+  
+  // 不能移动到自己的后代
+  if (isDescendant(sourceId, targetId)) {
+    return { valid: false, error: '不能将分类移动到其子分类下' }
+  }
+  
+  // 检查目标分类是否有组件
+  const hasComponents = store.components.some(c => c.categoryId === targetId)
+  if (hasComponents) {
+    return { valid: false, error: '目标分类下已有组件，无法移动' }
+  }
+  
+  // 检查深度限制
+  const targetLevel = getCategoryLevel(targetId)
+  const sourceDepth = getCategoryMaxDepth(sourceId)
+  if (targetLevel + sourceDepth > 3) {
+    return { valid: false, error: '移动后将超出三级分类限制' }
+  }
+  
+  return { valid: true, error: '' }
+}
+
+// 验证分类是否可作为新建分类的父分类
+const canBeParentForNew = (targetId: string): { valid: boolean; error: string } => {
+  // 检查目标分类是否有组件
+  const hasComponents = store.components.some(c => c.categoryId === targetId)
+  if (hasComponents) {
+    return { valid: false, error: '该分类下已有组件，无法添加子分类' }
+  }
+  
+  // 检查深度限制（新建的分类深度为1，所以目标层级不能超过2）
+  const targetLevel = getCategoryLevel(targetId)
+  if (targetLevel >= 3) {
+    return { valid: false, error: '已达到三级分类限制，无法继续添加子分类' }
+  }
+  
+  return { valid: true, error: '' }
+}
+
+// 过滤可选的父分类
+const availableParentCategories = computed(() => {
+  // 递归过滤树，标记不可选的节点
+  const filterTreeForNew = (nodes: ComponentCategory[], currentLevel: number): ComponentCategory[] => {
+    return nodes.map(node => {
+      const { valid } = canBeParentForNew(node.id)
+      const filteredChildren = node.children ? filterTreeForNew(node.children, currentLevel + 1) : []
+      
+      return {
+        ...node,
+        disabled: !valid,
+        children: filteredChildren
+      }
+    })
+  }
+  
+  const filterTreeForEdit = (nodes: ComponentCategory[], sourceId: string): ComponentCategory[] => {
+    return nodes.map(node => {
+      const { valid } = canMoveToParent(sourceId, node.id)
+      const filteredChildren = node.children ? filterTreeForEdit(node.children, sourceId) : []
+      
+      return {
+        ...node,
+        disabled: !valid,
+        children: filteredChildren
+      }
+    })
+  }
+  
+  if (!editingCategory.value) {
+    // 新建时，过滤不可选的分类
+    return filterTreeForNew(store.categoryTree, 1)
+  }
+  
+  // 编辑时，过滤不可移动的分类
+  return filterTreeForEdit(store.categoryTree, editingCategory.value.id)
 })
 
 const lucideIconMap: Record<string, VueIconComponent> = {
@@ -261,8 +445,24 @@ const getIcon = (name: string): VueIconComponent => {
   return lucideIconMap[name] || LucideIcons.Box
 }
 
+// 滚动到选中的图标
+const scrollToSelectedIcon = () => {
+  nextTick(() => {
+    if (!iconGridRef.value || !form.icon) return
+    const activeItem = iconGridRef.value.querySelector(`[data-icon="${form.icon}"]`)
+    if (activeItem) {
+      activeItem.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }
+  })
+}
+
 const handleNodeClick = (data: ComponentCategory) => {
-  store.setSelectedCategory(data.id)
+  // Toggle selection: if clicking the same category, deselect it
+  if (store.selectedCategoryId === data.id) {
+    store.setSelectedCategory(null)
+  } else {
+    store.setSelectedCategory(data.id)
+  }
 }
 
 const handleAddRoot = () => {
@@ -273,10 +473,10 @@ const handleAddRoot = () => {
 }
 
 const handleAddChild = (data: ComponentCategory) => {
-  // Check if category has components
-  const hasComponents = store.components.some(c => c.categoryId === data.id)
-  if (hasComponents) {
-    ElMessage.warning('该分类下已有组件，无法添加子分类')
+  // 使用统一的验证逻辑
+  const { valid, error } = canBeParentForNew(data.id)
+  if (!valid) {
+    ElMessage.warning(error)
     return
   }
   
@@ -309,13 +509,36 @@ const handleSubmit = async () => {
     return
   }
 
+  submitting.value = true
   try {
     if (editingCategory.value) {
+      // 检查是否修改了上级分类
+      const parentChanged = parentIdForNew.value !== editingCategory.value.parentId
+      
+      if (parentChanged) {
+        // 验证移动是否合法
+        const { valid, error } = canMoveToParent(editingCategory.value.id, parentIdForNew.value)
+        if (!valid) {
+          ElMessage.warning(error)
+          return
+        }
+      }
+      
       await store.updateCategory(editingCategory.value.id, {
-        ...form
+        ...form,
+        parentId: parentIdForNew.value
       })
       ElMessage.success('更新成功')
     } else {
+      // 新建时验证父分类是否合法
+      if (parentIdForNew.value) {
+        const { valid, error } = canBeParentForNew(parentIdForNew.value)
+        if (!valid) {
+          ElMessage.warning(error)
+          return
+        }
+      }
+      
       await store.createCategory({
         ...form,
         parentId: parentIdForNew.value,
@@ -327,6 +550,8 @@ const handleSubmit = async () => {
     store.fetchCategories(store.currentType) // Refresh
   } catch (e) {
     ElMessage.error('操作失败')
+  } finally {
+    submitting.value = false
   }
 }
 
@@ -359,7 +584,7 @@ const handleDelete = async (data: ComponentCategory) => {
 // Drag & Drop
 const allowDrag = () => true
 
-type TreeNodeData = { id: string; parentId?: string | null; children?: TreeNodeData[] }
+type TreeNodeData = { id: string; parentId?: string | null; children?: TreeNodeData[]; isBuiltin?: boolean }
 type TreeNode = { level: number; data: TreeNodeData; parent?: TreeNode | null }
 
 const allowDrop = (draggingNode: TreeNode, dropNode: TreeNode, type: string) => {
@@ -396,7 +621,9 @@ const allowDrop = (draggingNode: TreeNode, dropNode: TreeNode, type: string) => 
   // If dropping 'inner', dropNode (the new parent) must NOT have components.
   if (type === 'inner') {
     const hasComponents = store.components.some(c => c.categoryId === dropNode.data.id)
-    if (hasComponents) return false
+    if (hasComponents) {
+      return false
+    }
   }
 
   return true
@@ -489,6 +716,45 @@ const handleDrop = async (_draggingNode: TreeNode, dropNode: TreeNode, dropType:
       color: var(--primary-color);
       text-transform: uppercase;
       letter-spacing: 1px;
+    }
+  }
+  
+  // Skeleton loading styles
+  .tree-skeleton {
+    flex: 1;
+    padding: 12px 8px;
+    overflow: hidden;
+    
+    .skeleton-tree-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 8px;
+      margin-bottom: 4px;
+      
+      &.indent-1 {
+        padding-left: 28px;
+      }
+      
+      &.indent-2 {
+        padding-left: 48px;
+      }
+      
+      .skeleton-icon {
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+      }
+      
+      .skeleton-text {
+        width: 120px;
+        height: 16px;
+      }
+      
+      .skeleton-text-short {
+        width: 80px;
+        height: 16px;
+      }
     }
   }
   
@@ -611,13 +877,23 @@ const handleDrop = async (_draggingNode: TreeNode, dropNode: TreeNode, dropType:
     justify-content: flex-start;
   }
 
+  .icon-picker-content {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+  
+  .mb-2 {
+    margin-bottom: 8px;
+  }
+
   .icon-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+    grid-template-columns: repeat(6, 1fr);
     gap: 8px;
     max-height: 240px;
     overflow-y: auto;
-    padding: 16px;
+    padding: 8px;
 
     .icon-item {
       width: 40px;
@@ -647,15 +923,6 @@ const handleDrop = async (_draggingNode: TreeNode, dropNode: TreeNode, dropType:
     }
   }
   
-  .icon-picker-content {
-    display: flex;
-    flex-direction: column;
-  }
-  
-  .mb-2 {
-    margin-bottom: 8px;
-  }
-  
   // Tree select custom node styles
   .parent-tree-select {
     width: 100%;
@@ -682,6 +949,55 @@ const handleDrop = async (_draggingNode: TreeNode, dropNode: TreeNode, dropType:
       flex-shrink: 0;
       font-size: 12px;
       color: var(--text-color-secondary);
+    }
+  }
+}
+</style>
+
+<!-- 全局样式：用于 teleported 到 body 的 popover 内容 -->
+<style lang="scss">
+.el-popover {
+  .icon-picker-content {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .icon-grid {
+    display: grid !important;
+    grid-template-columns: repeat(6, 1fr) !important;
+    gap: 8px;
+    max-height: 240px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 8px;
+
+    .icon-item {
+      width: 40px;
+      height: 40px;
+      display: flex !important;
+      justify-content: center;
+      align-items: center;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 20px;
+      color: var(--text-color);
+      transition: all 0.2s ease;
+      flex-shrink: 0;
+
+      &:hover {
+        background: var(--el-fill-color-light);
+        transform: scale(1.1);
+      }
+
+      &.active {
+        background: var(--primary-bg);
+        border-color: var(--primary-color);
+        color: var(--primary-color);
+        box-shadow: var(--cyber-glow);
+        transform: scale(1.1);
+      }
     }
   }
 }

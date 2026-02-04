@@ -17,7 +17,55 @@
       </div>
 
       <div class="library-content">
+        <!-- Skeleton when loading -->
+        <div v-if="loading" class="tree-skeleton">
+          <el-skeleton animated :throttle="200">
+            <template #template>
+              <!-- Category 1 -->
+              <div class="skeleton-category">
+                <el-skeleton-item variant="circle" class="skeleton-icon" />
+                <el-skeleton-item variant="text" class="skeleton-category-text" />
+              </div>
+              <div class="skeleton-leaf">
+                <el-skeleton-item variant="circle" class="skeleton-icon-sm" />
+                <el-skeleton-item variant="text" class="skeleton-leaf-text" />
+              </div>
+              <div class="skeleton-leaf">
+                <el-skeleton-item variant="circle" class="skeleton-icon-sm" />
+                <el-skeleton-item variant="text" class="skeleton-leaf-text-short" />
+              </div>
+              <!-- Category 2 -->
+              <div class="skeleton-category">
+                <el-skeleton-item variant="circle" class="skeleton-icon" />
+                <el-skeleton-item variant="text" class="skeleton-category-text-short" />
+              </div>
+              <div class="skeleton-leaf">
+                <el-skeleton-item variant="circle" class="skeleton-icon-sm" />
+                <el-skeleton-item variant="text" class="skeleton-leaf-text" />
+              </div>
+              <div class="skeleton-leaf">
+                <el-skeleton-item variant="circle" class="skeleton-icon-sm" />
+                <el-skeleton-item variant="text" class="skeleton-leaf-text-short" />
+              </div>
+              <div class="skeleton-leaf">
+                <el-skeleton-item variant="circle" class="skeleton-icon-sm" />
+                <el-skeleton-item variant="text" class="skeleton-leaf-text" />
+              </div>
+              <!-- Category 3 -->
+              <div class="skeleton-category">
+                <el-skeleton-item variant="circle" class="skeleton-icon" />
+                <el-skeleton-item variant="text" class="skeleton-category-text" />
+              </div>
+              <div class="skeleton-leaf">
+                <el-skeleton-item variant="circle" class="skeleton-icon-sm" />
+                <el-skeleton-item variant="text" class="skeleton-leaf-text-short" />
+              </div>
+            </template>
+          </el-skeleton>
+        </div>
+        <!-- Actual tree when not loading -->
         <el-tree
+          v-else
           ref="treeRef"
           :data="treeData"
           :props="treeProps"
@@ -60,6 +108,7 @@ import { computed, ref, watch } from 'vue'
 import { Search } from '@element-plus/icons-vue'
 import { Folder, FolderOpen } from 'lucide-vue-next'
 import { getIconForType } from './composables/icons'
+import { CATEGORY_LABEL_MAP } from '@/utils/componentLabels'
 import type { ComponentItem } from '@/types'
 
 interface TreeNodeData {
@@ -84,6 +133,7 @@ const props = defineProps<{
   activeCollapseNames: string[]
   componentCategories: CategoryItem[]
   visible: boolean
+  loading?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -108,7 +158,11 @@ const treeData = computed<TreeNodeData[]>(() => {
   const searchQuery = props.componentSearch?.toLowerCase() || ''
   
   return props.componentCategories.map((category) => {
-    const categoryComponents = props.components.filter((c) => c.categoryId === category.key)
+    // 使用 category code 匹配组件
+    const categoryComponents = props.components.filter((c) => {
+      const compCategory = (c as unknown as { category?: string }).category
+      return compCategory === category.key
+    })
     
     // Filter by search if query exists
     const filteredComponents = searchQuery
@@ -121,10 +175,13 @@ const treeData = computed<TreeNodeData[]>(() => {
 
     // Get category icon color from first component or use default
     const categoryIconColor = filteredComponents[0]?.iconColor || 'var(--warning-color)'
+    
+    // 使用 CATEGORY_LABEL_MAP 获取分类显示名称
+    const categoryLabel = CATEGORY_LABEL_MAP[category.key] || category.label || category.key
 
     return {
       id: category.key,
-      label: category.label,
+      label: categoryLabel,
       isLeaf: false,
       iconColor: categoryIconColor,
       children: filteredComponents.map((comp) => ({
@@ -469,5 +526,57 @@ watch(
 .panel-toggle-btn:hover {
   color: var(--primary-color);
   background: var(--hover-bg);
+}
+
+/* Tree Skeleton Styles */
+.tree-skeleton {
+  padding: 8px 12px;
+
+  .skeleton-category {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 4px;
+  }
+
+  .skeleton-leaf {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 4px;
+    margin-left: 24px;
+  }
+
+  .skeleton-icon {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+
+  .skeleton-icon-sm {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+
+  .skeleton-category-text {
+    width: 80px;
+    height: 14px;
+  }
+
+  .skeleton-category-text-short {
+    width: 60px;
+    height: 14px;
+  }
+
+  .skeleton-leaf-text {
+    width: 100px;
+    height: 12px;
+  }
+
+  .skeleton-leaf-text-short {
+    width: 70px;
+    height: 12px;
+  }
 }
 </style>

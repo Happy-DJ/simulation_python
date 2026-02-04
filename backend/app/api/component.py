@@ -234,6 +234,123 @@ BUILTIN_COMPONENTS = [
     }
 ]
 
+# ============ Built-in Image Source Components ============
+
+BUILTIN_IMAGE_SOURCE_CATEGORIES = [
+    {"code": "bindpoint", "name": "绑定点", "icon": "MapPin", "iconColor": "#722ED1", "sortOrder": 0},
+    {"code": "bindarea", "name": "绑定区域", "icon": "Square", "iconColor": "#52C41A", "sortOrder": 1},
+    {"code": "bindpath", "name": "绑定路径", "icon": "Route", "iconColor": "#FA8C16", "sortOrder": 2},
+]
+
+BUILTIN_IMAGE_SOURCE_COMPONENTS = [
+    {
+        "code": "runway_head",
+        "name": "跑道头",
+        "description": "跑道头绑定点，用于标记跑道起始/结束位置",
+        "category": "bindpoint",
+        "icon": "Plane",
+        "definition": {
+            "properties": [
+                {"name": "runwayId", "label": "跑道编号", "type": "string", "required": True},
+                {"name": "direction", "label": "方向", "type": "select", "options": [
+                    {"value": "north", "label": "北"},
+                    {"value": "south", "label": "南"},
+                    {"value": "east", "label": "东"},
+                    {"value": "west", "label": "西"}
+                ]}
+            ],
+            "inputs": [],
+            "outputs": [],
+            "methods": []
+        }
+    },
+    {
+        "code": "stand",
+        "name": "机位",
+        "description": "机位绑定点，用于标记停机位置",
+        "category": "bindpoint",
+        "icon": "ParkingCircle",
+        "definition": {
+            "properties": [
+                {"name": "standId", "label": "机位编号", "type": "string", "required": True},
+                {"name": "standType", "label": "机位类型", "type": "select", "options": [
+                    {"value": "contact", "label": "靠桥位"},
+                    {"value": "remote", "label": "远机位"}
+                ], "default": "contact"},
+                {"name": "aircraftSize", "label": "可停机型", "type": "select", "options": [
+                    {"value": "C", "label": "C类"},
+                    {"value": "D", "label": "D类"},
+                    {"value": "E", "label": "E类"},
+                    {"value": "F", "label": "F类"}
+                ], "default": "C"}
+            ],
+            "inputs": [],
+            "outputs": [],
+            "methods": []
+        }
+    },
+    {
+        "code": "gate",
+        "name": "登机口",
+        "description": "登机口绑定点，用于标记旅客登机位置",
+        "category": "bindpoint",
+        "icon": "DoorOpen",
+        "definition": {
+            "properties": [
+                {"name": "gateId", "label": "登机口编号", "type": "string", "required": True},
+                {"name": "terminal", "label": "航站楼", "type": "string"}
+            ],
+            "inputs": [],
+            "outputs": [],
+            "methods": []
+        }
+    },
+    {
+        "code": "bindarea_rect",
+        "name": "矩形区域",
+        "description": "矩形绑定区域，用于标记区域范围",
+        "category": "bindarea",
+        "icon": "Square",
+        "definition": {
+            "properties": [
+                {"name": "areaId", "label": "区域编号", "type": "string", "required": True},
+                {"name": "areaType", "label": "区域类型", "type": "select", "options": [
+                    {"value": "runway", "label": "跑道"},
+                    {"value": "taxiway", "label": "滑行道"},
+                    {"value": "apron", "label": "停机坪"},
+                    {"value": "terminal", "label": "航站楼"}
+                ]},
+                {"name": "width", "label": "宽度", "type": "number", "default": 100},
+                {"name": "height", "label": "高度", "type": "number", "default": 50}
+            ],
+            "inputs": [],
+            "outputs": [],
+            "methods": []
+        }
+    },
+    {
+        "code": "bindpath_taxiway",
+        "name": "滑行路径",
+        "description": "滑行道路径，用于定义航空器滑行路线",
+        "category": "bindpath",
+        "icon": "Route",
+        "definition": {
+            "properties": [
+                {"name": "pathId", "label": "路径编号", "type": "string", "required": True},
+                {"name": "pathType", "label": "路径类型", "type": "select", "options": [
+                    {"value": "taxiway", "label": "滑行道"},
+                    {"value": "runway", "label": "跑道"},
+                    {"value": "apron", "label": "机坪通道"}
+                ], "default": "taxiway"},
+                {"name": "width", "label": "路径宽度", "type": "number", "default": 20}
+            ],
+            "inputs": [],
+            "outputs": [],
+            "methods": []
+        }
+    }
+]
+
 
 async def migrate_builtin_components():
     """Migrate built-in components to database if not exists (idempotent)"""
@@ -313,6 +430,82 @@ async def migrate_builtin_components():
                     component_id=component.id,
                     version=1,
                     change_summary="内置组件初始化",
+                    definition=component.definition
+                )
+                db.add(version)
+            
+            # ============ Image Source Categories and Components ============
+            image_source_category_map = {}  # code -> id
+            for cat_data in BUILTIN_IMAGE_SOURCE_CATEGORIES:
+                result = await db.execute(
+                    select(ComponentCategoryModel).where(
+                        and_(
+                            ComponentCategoryModel.code == cat_data["code"],
+                            ComponentCategoryModel.type == "image_source"
+                        )
+                    )
+                )
+                existing_category = result.scalar_one_or_none()
+                
+                if existing_category:
+                    image_source_category_map[cat_data["code"]] = existing_category.id
+                else:
+                    category = ComponentCategoryModel(
+                        id=str(uuid.uuid4()),
+                        name=cat_data["name"],
+                        code=cat_data["code"],
+                        icon=cat_data["icon"],
+                        icon_color=cat_data["iconColor"],
+                        parent_id=None,
+                        sort_order=cat_data["sortOrder"],
+                        type="image_source",
+                        is_builtin=True
+                    )
+                    db.add(category)
+                    await db.flush()
+                    image_source_category_map[cat_data["code"]] = category.id
+            
+            for comp_data in BUILTIN_IMAGE_SOURCE_COMPONENTS:
+                result = await db.execute(
+                    select(ComponentModel).where(
+                        and_(
+                            ComponentModel.code == comp_data["code"],
+                            ComponentModel.type == "image_source"
+                        )
+                    )
+                )
+                existing_component = result.scalar_one_or_none()
+                
+                if existing_component:
+                    continue
+                
+                category_id = image_source_category_map.get(comp_data["category"])
+                
+                component = ComponentModel(
+                    id=str(uuid.uuid4()),
+                    name=comp_data["name"],
+                    code=comp_data["code"],
+                    description=comp_data.get("description", ""),
+                    icon=comp_data.get("icon", "Box"),
+                    icon_color="#409EFF",
+                    background_color="#1E293B",
+                    title_color="#FFFFFF",
+                    title_position="bottom",
+                    category_id=category_id,
+                    type="image_source",
+                    scope=None,
+                    status="enabled",
+                    version=1,
+                    definition=json.dumps(comp_data["definition"]),
+                    is_builtin=True
+                )
+                db.add(component)
+                
+                version = ComponentVersionModel(
+                    id=str(uuid.uuid4()),
+                    component_id=component.id,
+                    version=1,
+                    change_summary="内置图源组件初始化",
                     definition=component.definition
                 )
                 db.add(version)
@@ -412,6 +605,40 @@ async def create_category(
     return category.to_dict()
 
 
+@router.put("/categories/reorder", response_model=List[dict])
+async def reorder_categories(
+    data: ComponentCategoryReorder,
+    db: AsyncSession = Depends(get_db)
+):
+    """Reorder categories (batch update sortOrder and parentId)"""
+    updated = []
+    for item in data.items:
+        result = await db.execute(
+            select(ComponentCategoryModel).where(ComponentCategoryModel.id == item.get("id"))
+        )
+        category = result.scalar_one_or_none()
+        if category:
+            new_parent_id = item.get("parentId")
+            
+            # Validate move if parent changed
+            if new_parent_id != category.parent_id:
+                if new_parent_id:
+                    can_move, error = await _can_move_category(db, category.id, new_parent_id)
+                    if not can_move:
+                        raise HTTPException(
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=f"Cannot move category '{category.name}': {error}"
+                        )
+                category.parent_id = new_parent_id if new_parent_id else None
+            
+            if "sortOrder" in item:
+                category.sort_order = item["sortOrder"]
+            updated.append(category.to_dict())
+    
+    await db.flush()
+    return updated
+
+
 @router.get("/categories/{category_id}", response_model=dict)
 async def get_category(
     category_id: str,
@@ -506,13 +733,6 @@ async def delete_category(
             detail=f"Category '{category_id}' not found"
         )
     
-    # Check if category is builtin
-    if category.is_builtin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Cannot delete builtin category"
-        )
-    
     # Check if category has components
     has_components = await db.execute(
         select(ComponentModel).where(ComponentModel.category_id == category_id).limit(1)
@@ -535,40 +755,6 @@ async def delete_category(
     
     await db.delete(category)
     return None
-
-
-@router.put("/categories/reorder", response_model=List[dict])
-async def reorder_categories(
-    data: ComponentCategoryReorder,
-    db: AsyncSession = Depends(get_db)
-):
-    """Reorder categories (batch update sortOrder and parentId)"""
-    updated = []
-    for item in data.items:
-        result = await db.execute(
-            select(ComponentCategoryModel).where(ComponentCategoryModel.id == item.get("id"))
-        )
-        category = result.scalar_one_or_none()
-        if category:
-            new_parent_id = item.get("parentId")
-            
-            # Validate move if parent changed
-            if new_parent_id != category.parent_id:
-                if new_parent_id:
-                    can_move, error = await _can_move_category(db, category.id, new_parent_id)
-                    if not can_move:
-                        raise HTTPException(
-                            status_code=status.HTTP_400_BAD_REQUEST,
-                            detail=f"Cannot move category '{category.name}': {error}"
-                        )
-                category.parent_id = new_parent_id if new_parent_id else None
-            
-            if "sortOrder" in item:
-                category.sort_order = item["sortOrder"]
-            updated.append(category.to_dict())
-    
-    await db.flush()
-    return updated
 
 
 # ============ Component Endpoints ============

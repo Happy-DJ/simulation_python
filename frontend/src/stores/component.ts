@@ -22,7 +22,8 @@ export const useComponentStore = defineStore("component", {
   getters: {
     categoryTree(): CategoryTreeNode[] {
       const filteredCategories = this.categories.filter(c => c.type === this.currentType)
-      return buildTree(filteredCategories)
+      const filteredComponents = this.components.filter(c => c.type === this.currentType)
+      return buildTree(filteredCategories, filteredComponents)
     },
 
     filteredComponents(): ComponentItem[] {
@@ -241,7 +242,7 @@ export const useComponentStore = defineStore("component", {
   }
 })
 
-function buildTree(categories: ComponentCategory[]): CategoryTreeNode[] {
+function buildTree(categories: ComponentCategory[], components: ComponentItem[]): CategoryTreeNode[] {
   const map = new Map<string, CategoryTreeNode>()
   const roots: CategoryTreeNode[] = []
 
@@ -263,6 +264,16 @@ function buildTree(categories: ComponentCategory[]): CategoryTreeNode[] {
     nodes.forEach(node => sortNodes(node.children))
   }
   sortNodes(roots)
+
+  // 计算累计组件数量（父级 = 自身组件数 + 所有子分类组件数）
+  const calculateTotalCount = (node: CategoryTreeNode): number => {
+    const selfCount = components.filter(c => c.categoryId === node.id).length
+    const childrenCount = node.children.reduce((sum, child) => sum + calculateTotalCount(child), 0)
+    node.componentCount = selfCount + childrenCount
+    return node.componentCount
+  }
+  
+  roots.forEach(root => calculateTotalCount(root))
 
   return roots
 }

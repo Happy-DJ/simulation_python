@@ -36,7 +36,10 @@ export function useOfflineSimulationPlayer() {
    * Maps TrajectoryEntity fields to standard entity format
    */
   function loadTrajectory(data: TrajectoryFrame[]) {
-    frames.value = data.map((frame, index) => ({
+    // Filter out invalid frames (missing syst or actr)
+    const validFrames = data.filter(frame => frame && frame.syst && Array.isArray(frame.actr))
+    
+    frames.value = validFrames.map((frame, index) => ({
       time: index,
       simTime: frame.syst,
       entities: frame.actr.map((entity: TrajectoryEntity) => ({
@@ -67,6 +70,12 @@ export function useOfflineSimulationPlayer() {
 
   // Current simulation time string
   const currentSimTime = computed(() => currentFrame.value?.simTime || '')
+
+  // Last frame simulation time (for duration display)
+  const lastSimTime = computed(() => {
+    const len = frames.value.length
+    return len > 0 ? frames.value[len - 1].simTime : ''
+  })
 
   function stopPlayback() {
     isPlaying.value = false
@@ -153,6 +162,7 @@ export function useOfflineSimulationPlayer() {
     totalFrames,
     currentEntities,
     currentSimTime,
+    lastSimTime,
     isPlaying,
     playbackSpeed,
     speedOptions,

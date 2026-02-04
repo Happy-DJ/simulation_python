@@ -203,10 +203,11 @@ const displayDuration = computed(() => {
 
 const displayFormatTime = computed(() => {
   if (isOfflineMode.value) {
-    // For offline mode, show frame index or sim time
-    return (t: number) => {
-      const simTime = offlinePlayer.currentSimTime.value
-      return simTime || `Frame ${t}`
+    return (t: number, isTotal = false) => {
+      if (isTotal) {
+        return offlinePlayer.lastSimTime.value || `Frame ${t}`
+      }
+      return offlinePlayer.currentSimTime.value || `Frame ${t}`
     }
   }
   return formatTime

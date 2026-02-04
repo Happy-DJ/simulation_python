@@ -17,6 +17,7 @@
         <ScenarioComponentLibrary
           :visible="resourcePanelVisible"
           :components="components"
+          :loading="scenarioStore.loading"
           v-model:component-search="componentSearch"
           v-model:active-collapse-names="activeCollapseNames"
           :component-categories="componentCategories"
@@ -225,26 +226,13 @@ const activeCollapseNames = ref<string[]>([])
 const componentSearch = ref('')
 const resourcePanelVisible = ref(true)
 
-const categoryColorMap: Record<string, string> = {
-  data: 'rgba(114, 46, 209, 0.2)',
-  entity: 'rgba(82, 196, 26, 0.2)',
-  algorithm: 'rgba(250, 140, 22, 0.2)',
-  flow: 'rgba(24, 144, 255, 0.2)'
-}
-
-const categoryLabelMap: Record<string, string> = {
-  data: '数据组件',
-  entity: '实体组件',
-  algorithm: '算法组件',
-  flow: '流程组件'
-}
-
+// 使用组件的 category (code) 字段进行分组，而非 categoryId (UUID)
 const componentCategories = computed(() => {
-  const categorySet = new Set(components.value.map((item) => item.categoryId || ''))
-  const categories = Array.from(categorySet).filter(Boolean).map((key) => ({
-    key,
-    label: categoryLabelMap[key] || key,
-    color: categoryColorMap[key] || 'rgba(24, 144, 255, 0.2)'
+  // 从组件中提取唯一的 category codes
+  const categorySet = new Set(components.value.map((item) => item.category || ''))
+  const categories = Array.from(categorySet).filter(Boolean).map((code) => ({
+    key: code,
+    label: code  // 直接使用 code，ScenarioComponentLibrary 会处理显示
   }))
   return categories.sort((a, b) => a.label.localeCompare(b.label))
 })

@@ -2,8 +2,10 @@
   <el-dialog
     v-model="visible"
     title="上传离线仿真"
-    width="500px"
+    width="600px"
     :close-on-click-modal="false"
+    append-to-body
+    modal
     @close="handleClose"
   >
     <el-form :model="form" label-width="100px">
@@ -30,13 +32,15 @@
           :auto-upload="false"
           :limit="1"
           accept=".json"
+          drag
           :on-change="handleTrajectoryChange"
           :on-remove="handleTrajectoryRemove"
           :file-list="trajectoryFileList"
         >
-          <template #trigger>
-            <el-button type="primary" :icon="Upload">选择JSON文件</el-button>
-          </template>
+          <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
+          <div class="el-upload__text">
+            拖拽JSON文件到此处，或 <em>点击上传</em>
+          </div>
           <template #tip>
             <div class="upload-tip">仅支持 .json 格式的轨迹数据文件</div>
           </template>
@@ -49,14 +53,15 @@
           :auto-upload="false"
           :limit="1"
           accept="image/*"
+          drag
           :on-change="handleBackgroundChange"
           :on-remove="handleBackgroundRemove"
           :file-list="backgroundFileList"
-          list-type="picture"
         >
-          <template #trigger>
-            <el-button :icon="Picture">选择图片</el-button>
-          </template>
+          <el-icon class="el-icon--upload"><Picture /></el-icon>
+          <div class="el-upload__text">
+            拖拽图片到此处，或 <em>点击上传</em>
+          </div>
           <template #tip>
             <div class="upload-tip">可选，支持 JPG/PNG 格式</div>
           </template>
@@ -77,7 +82,7 @@
 import { ref, computed, watch } from 'vue'
 import { useOfflineSimulationStore } from '@/stores/offlineSimulation'
 import { ElMessage } from 'element-plus'
-import { Upload, Picture } from '@element-plus/icons-vue'
+import { Upload, Picture, UploadFilled } from '@element-plus/icons-vue'
 import type { UploadFile, UploadUserFile } from 'element-plus'
 
 const props = defineProps<{
@@ -195,15 +200,18 @@ function handleClose() {
 </script>
 
 <style scoped lang="scss">
+:deep(.el-upload) {
+  width: 100%;
+}
+
+:deep(.el-upload-dragger) {
+  width: 100%;
+  min-width: 460px;
+}
+
 .upload-tip {
   font-size: 12px;
   color: var(--el-text-color-secondary);
   margin-top: 4px;
-}
-
-:deep(.el-upload-list--picture) {
-  .el-upload-list__item {
-    border-radius: 6px;
-  }
 }
 </style>

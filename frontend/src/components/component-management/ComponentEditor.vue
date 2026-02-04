@@ -34,7 +34,7 @@
             <el-row :gutter="20">
               <el-col :span="8">
                 <el-form-item label="图标">
-                  <el-popover placement="bottom" :width="300" trigger="click">
+                  <el-popover placement="bottom" :width="300" trigger="click" :teleported="false" @show="scrollToSelectedIcon">
                     <template #reference>
                       <el-button class="icon-btn">
                         <el-icon v-if="form.icon" class="mr-2">
@@ -43,12 +43,13 @@
                         {{ form.icon || '选择图标' }}
                       </el-button>
                     </template>
-                    <div class="icon-grid">
+                    <div ref="iconGridRef" class="icon-grid">
                       <div 
                         v-for="icon in presetIcons" 
                         :key="icon" 
                         class="icon-item"
                         :class="{ active: form.icon === icon }"
+                        :data-icon="icon"
                         @click="form.icon = icon"
                       >
                         <component :is="getIcon(icon)" />
@@ -93,7 +94,9 @@
                 <el-form-item label="所属分类">
                   <el-tree-select
                     v-model="form.categoryId"
-                    :data="store.categoryTree"
+                    :data="selectableCategoryTree"
+                    :props="{ value: 'id', label: 'name', children: 'children', disabled: 'disabled' }"
+                    value-key="id"
                     check-strictly
                     :render-after-expand="false"
                     placeholder="选择分类"
@@ -327,12 +330,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, watch } from 'vue'
+import { ref, reactive, computed, watch, nextTick } from 'vue'
 import { useComponentStore } from '@/stores/component'
 import { Plus, Delete, Rank } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import * as LucideIcons from 'lucide-vue-next'
-import type { ComponentItem, ComponentDefinition, ComponentMethodDef, ComponentPropertyDef, ComponentInputDef, ComponentOutputDef, VueIconComponent } from '@/types'
+import type { ComponentItem, ComponentDefinition, ComponentMethodDef, ComponentPropertyDef, ComponentInputDef, ComponentOutputDef, VueIconComponent, ComponentCategory } from '@/types'
 import draggable from 'vuedraggable'
 
 const props = defineProps<{
@@ -343,10 +346,25 @@ const emit = defineEmits(['cancel', 'saved'])
 const store = useComponentStore()
 
 const activeTab = ref('basic')
+const iconGridRef = ref<HTMLElement | null>(null)
 const saving = ref(false)
 const changeSummary = ref('')
 
 const isEdit = computed(() => !!props.initialData)
+
+const selectableCategoryTree = computed(() => {
+  const markDisabled = (nodes: ComponentCategory[]): (ComponentCategory & { disabled?: boolean })[] => {
+    return nodes.map(node => {
+      const hasChildren = node.children && node.children.length > 0
+      return {
+        ...node,
+        disabled: hasChildren,
+        children: node.children ? markDisabled(node.children) : []
+      }
+    })
+  }
+  return markDisabled(store.categoryTree)
+})
 
 type MethodEditorDef = ComponentMethodDef & { paramsStr?: string; __key?: string }
 type PropertyEditorDef = ComponentPropertyDef & { optionsText?: string; __key?: string }
@@ -420,6 +438,17 @@ const lucideIconMap: Record<string, VueIconComponent> = {
 
 const getIcon = (name: string): VueIconComponent => {
   return lucideIconMap[name] || LucideIcons.Box
+}
+
+// 滚动到选中的图标
+const scrollToSelectedIcon = () => {
+  nextTick(() => {
+    if (!iconGridRef.value || !form.icon) return
+    const activeItem = iconGridRef.value.querySelector(`[data-icon="${form.icon}"]`)
+    if (activeItem) {
+      activeItem.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }
+  })
 }
 
 const ensureEditorKeys = () => {
@@ -720,6 +749,45 @@ const handleSave = async () => {
   .tree-select-count {
     font-size: 12px;
     color: var(--text-color-secondary);
+  }
+}
+</style>
+
+<!-- 全局样式：用于 teleported 到 body 的 popover 内容 -->
+<style lang="scss">
+.component-editor {
+  .el-popover {
+    .icon-grid {
+      display: grid !important;
+      grid-template-columns: repeat(5, 1fr) !important;
+      gap: 8px;
+      max-height: 200px;
+      overflow-x: hidden;
+      overflow-y: auto;
+      padding: 8px;
+
+      .icon-item {
+        padding: 8px;
+        display: flex !important;
+        justify-content: center;
+        align-items: center;
+        border: 1px solid transparent;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 20px;
+        flex-shrink: 0;
+
+        &:hover {
+          background: var(--el-fill-color-light);
+        }
+
+        &.active {
+          background: var(--el-color-primary-light-9);
+          border-color: var(--el-color-primary);
+          color: var(--el-color-primary);
+        }
+      }
+    }
   }
 }
 </style>
