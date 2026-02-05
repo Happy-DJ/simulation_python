@@ -3,11 +3,27 @@
     ref="containerRef"
     class="simulation-3d-canvas"
     @wheel="handleWheel"
+    @click="handleCanvasClick"
   >
     <canvas ref="canvasRef"></canvas>
     <div v-if="loading" class="loading-overlay">
       <el-icon class="is-loading"><Loading /></el-icon>
       <span>加载3D模型中...</span>
+    </div>
+
+    <!-- Pick Point Tool -->
+    <div class="pick-tool">
+      <el-button
+        :type="isPickingMode ? 'primary' : 'default'"
+        size="small"
+        @click="togglePickMode"
+        title="取点工具"
+      >
+        <el-icon><Aim /></el-icon>
+      </el-button>
+      <div v-if="pickedCoord" class="coord-display">
+        X: {{ pickedCoord.x.toFixed(0) }}, Y: {{ pickedCoord.z.toFixed(0) }}
+      </div>
     </div>
 
     <!-- Zoom Controls -->
@@ -34,7 +50,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
 import { ElMessage } from 'element-plus'
-import { Loading, ZoomIn, ZoomOut, FullScreen } from '@element-plus/icons-vue'
+import { Loading, ZoomIn, ZoomOut, FullScreen, Aim } from '@element-plus/icons-vue'
 
 // 天空盒子纹理
 import skyBoxPosX from '@/assets/skyBox/posx.jpg'
@@ -78,9 +94,13 @@ let controls: OrbitControls | null = null
 let aircraftModel: THREE.Group | null = null
 let groundMesh: THREE.Mesh | null = null
 let animationFrameId: number | null = null
-let aircraftModelBottomOffset = 0
+let raycaster: THREE.Raycaster | null = null
 const aircraftInstances = new Map<string, THREE.Group>()
 const aircraftLabels = new Map<string, CSS2DObject>()
+
+// Pick point tool state
+const isPickingMode = ref(false)
+const pickedCoord = ref<{ x: number; y: number; z: number } | null>(null)
 
 const ZOOM_FACTOR = 1.5
 const MIN_ZOOM = 0.05
@@ -121,6 +141,9 @@ function initScene(): void {
   renderer = new THREE.WebGLRenderer({ canvas: canvasRef.value, antialias: true })
   renderer.setSize(containerWidth, containerHeight)
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  // 启用阴影映射
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap  // 柔和阴影
 
   // 创建标签渲染器
   labelRenderer = new CSS2DRenderer()
@@ -139,14 +162,26 @@ function initScene(): void {
 
   const ambientLight = new THREE.AmbientLight(0xffffff, 0.8)
   scene.add(ambientLight)
-  const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8)
-  directionalLight.position.set(100, 200, 100)
+  const directionalLight = new THREE.DirectionalLight(0xffffff, 1.0)
+  directionalLight.position.set(props.width / 2, 800, props.height / 2 - 200)
+  directionalLight.castShadow = true
+  // 配置阴影相机范围（覆盖整个场景）
+  directionalLight.shadow.camera.left = -props.width
+  directionalLight.shadow.camera.right = props.width
+  directionalLight.shadow.camera.top = props.height
+  directionalLight.shadow.camera.bottom = -props.height
+  directionalLight.shadow.camera.near = 1
+  directionalLight.shadow.camera.far = 2000
+  directionalLight.shadow.mapSize.width = 2048
+  directionalLight.shadow.mapSize.height = 2048
+  directionalLight.shadow.bias = -0.001
   scene.add(directionalLight)
   // 添加半球光增加光泽
   const hemisphereLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.6)
   scene.add(hemisphereLight)
 
   createGroundPlane()
+  raycaster = new THREE.Raycaster()
   window.addEventListener('resize', handleResize)
 }
 
@@ -207,14 +242,16 @@ function createCamera(width: number, height: number): void {
 function createGroundPlane(): void {
   if (!scene) return
   const groundGeometry = new THREE.PlaneGeometry(props.width, props.height)
-  const groundMaterial = new THREE.MeshBasicMaterial({
+  const groundMaterial = new THREE.MeshStandardMaterial({
     color: 0x2a2a2a,
     side: THREE.DoubleSide,
-    depthWrite: false
+    roughness: 0.8,
+    metalness: 0.2
   })
   groundMesh = new THREE.Mesh(groundGeometry, groundMaterial)
   groundMesh.rotation.x = -Math.PI / 2
   groundMesh.position.set(props.width / 2, 0, props.height / 2)
+  groundMesh.receiveShadow = true  // 接收阴影
   groundMesh.renderOrder = -1
   scene.add(groundMesh)
 }
@@ -224,14 +261,28 @@ async function loadAircraftModel(): Promise<void> {
   try {
     const gltf = await loader.loadAsync('/airport/c919/c919.glb')
     const model = gltf.scene
-    model.scale.set(80, 80, 80)
+    model.scale.set(60, 60, 60)
+
     const box = new THREE.Box3().setFromObject(model)
     const center = box.getCenter(new THREE.Vector3())
-    // 计算模型底部偏移，使模型贴地
-    aircraftModelBottomOffset = -box.min.y
-    // 只水平居中，不调整垂直位置
-    model.position.set(-center.x, 0, -center.z)
-    aircraftModel = model
+
+    // 创建容器Group作为航空器的根节点
+    const container = new THREE.Group()
+
+    // 将模型添加到容器，调整位置：
+    // - X和Z居中（使模型水平中心在容器原点）
+    // - Y调整使模型底部在Y=0（贴地）
+    model.position.set(-center.x, -box.min.y, -center.z)
+    container.add(model)
+
+    // 设置模型投射阴影
+    model.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        child.castShadow = true
+      }
+    })
+
+    aircraftModel = container
   } catch (error) {
     console.error('Failed to load C919 model:', error)
     ElMessage.error('加载飞机模型失败')
@@ -262,6 +313,12 @@ function updateAircraftPositions(entities: Entity[]): void {
     let instance = aircraftInstances.get(entity.id)
     if (!instance) {
       instance = aircraftModel.clone()
+      // 确保克隆的实例也投射阴影
+      instance.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          child.castShadow = true
+        }
+      })
       scene.add(instance)
       aircraftInstances.set(entity.id, instance)
 
@@ -275,8 +332,8 @@ function updateAircraftPositions(entities: Entity[]): void {
       aircraftLabels.set(entity.id, label)
     }
 
-    // 使用 aircraftModelBottomOffset 使航空器贴地
-    instance.position.set(entity.position.x, aircraftModelBottomOffset, entity.position.y)
+    // 直接使用entity坐标，模型已在容器内居中并贴地
+    instance.position.set(entity.position.x, 0, entity.position.y)
     if (entity.rotation !== undefined) {
       instance.rotation.y = THREE.MathUtils.degToRad(-entity.rotation - 90)
     }
@@ -294,11 +351,13 @@ function updateGroundTexture(imagePath: string): void {
   const textureLoader = new THREE.TextureLoader()
   textureLoader.load(imagePath, (texture) => {
     if (groundMesh!.material instanceof THREE.Material) groundMesh!.material.dispose()
-    groundMesh!.material = new THREE.MeshBasicMaterial({
+    groundMesh!.material = new THREE.MeshStandardMaterial({
       map: texture,
       side: THREE.DoubleSide,
-      depthWrite: false
+      roughness: 0.8,
+      metalness: 0.2
     })
+    groundMesh!.receiveShadow = true
   })
 }
 
@@ -329,6 +388,30 @@ function handleWheel(e: WheelEvent): void {
   e.preventDefault()
   if (e.deltaY < 0) zoomIn()
   else zoomOut()
+}
+
+// Pick point tool functions
+function togglePickMode() {
+  isPickingMode.value = !isPickingMode.value
+  if (!isPickingMode.value) {
+    pickedCoord.value = null
+  }
+}
+
+function handleCanvasClick(e: MouseEvent) {
+  if (!isPickingMode.value || !containerRef.value || !camera || !raycaster || !groundMesh) return
+
+  const rect = containerRef.value.getBoundingClientRect()
+  const mouseX = ((e.clientX - rect.left) / rect.width) * 2 - 1
+  const mouseY = -((e.clientY - rect.top) / rect.height) * 2 + 1
+
+  raycaster.setFromCamera(new THREE.Vector2(mouseX, mouseY), camera)
+  const intersects = raycaster.intersectObject(groundMesh)
+
+  if (intersects.length > 0) {
+    const point = intersects[0].point
+    pickedCoord.value = { x: point.x, y: point.y, z: point.z }
+  }
 }
 
 function startRenderLoop(): void {
@@ -375,6 +458,7 @@ function cleanup(): void {
   if (groundMesh) { disposeObject(groundMesh); groundMesh = null }
   if (aircraftModel) { disposeObject(aircraftModel); aircraftModel = null }
   controls?.dispose(); controls = null
+  raycaster = null
   // 清理标签渲染器
   if (labelRenderer) {
     labelRenderer.domElement.remove()
@@ -465,6 +549,28 @@ function cleanup(): void {
     :deep(.el-button) {
       color: var(--text-color-secondary);
       &:hover { color: var(--text-color); }
+    }
+  }
+
+  .pick-tool {
+    position: absolute;
+    bottom: 120px;
+    right: 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    z-index: 10;
+
+    .coord-display {
+      background: var(--glass-bg);
+      backdrop-filter: blur(10px);
+      padding: 4px 12px;
+      border-radius: 4px;
+      border: 1px solid var(--border-color);
+      font-size: 12px;
+      font-family: monospace;
+      color: var(--text-color);
     }
   }
 }

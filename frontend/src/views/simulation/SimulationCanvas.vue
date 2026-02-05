@@ -1,6 +1,6 @@
 <template>
-  <div 
-    ref="wrapRef" 
+  <div
+    ref="wrapRef"
     class="konva-wrap"
     :class="{ 'pan-active': isPanning, 'pan-ready': isSpacePressed && !isPanning }"
     @wheel="handleWheel"
@@ -8,6 +8,7 @@
     @mousemove="handleMouseMove"
     @mouseup="handleMouseUp"
     @mouseleave="handleMouseUp"
+    @click="handleCanvasClick"
   >
     <v-stage ref="stageRef" :config="computedStageCfg">
       <v-layer>
@@ -35,6 +36,21 @@
       </v-layer>
     </v-stage>
 
+    <!-- Pick Point Tool -->
+    <div class="pick-tool">
+      <el-button
+        :type="isPickingMode ? 'primary' : 'default'"
+        size="small"
+        @click="togglePickMode"
+        title="取点工具"
+      >
+        <el-icon><Aim /></el-icon>
+      </el-button>
+      <div v-if="pickedCoord" class="coord-display">
+        X: {{ pickedCoord.x.toFixed(0) }}, Y: {{ pickedCoord.y.toFixed(0) }}
+      </div>
+    </div>
+
     <!-- Zoom Controls (Bottom Right) -->
     <div class="zoom-controls">
       <span class="zoom-value">{{ Math.round(scale * 100) }}%</span>
@@ -53,7 +69,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
-import { ZoomIn, ZoomOut, FullScreen } from '@element-plus/icons-vue'
+import { ZoomIn, ZoomOut, FullScreen, Aim } from '@element-plus/icons-vue'
 
 const getCssVar = (name: string) => {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -85,6 +101,10 @@ const wrapSize = ref({ width: 800, height: 600 })
 const scale = ref(1)
 const stagePos = ref({ x: 0, y: 0 })
 const airplaneIcon = ref<HTMLImageElement | null>(null)
+
+// Pick point tool state
+const isPickingMode = ref(false)
+const pickedCoord = ref<{ x: number; y: number } | null>(null)
 
 // Pan state
 const isSpacePressed = ref(false)
@@ -225,6 +245,28 @@ function handleWheel(e: WheelEvent) {
     x: mouseX - pointerX * newScale,
     y: mouseY - pointerY * newScale
   }
+}
+
+// Pick point tool functions
+function togglePickMode() {
+  isPickingMode.value = !isPickingMode.value
+  if (!isPickingMode.value) {
+    pickedCoord.value = null
+  }
+}
+
+function handleCanvasClick(e: MouseEvent) {
+  if (!isPickingMode.value || !wrapRef.value) return
+
+  const rect = wrapRef.value.getBoundingClientRect()
+  const mouseX = e.clientX - rect.left
+  const mouseY = e.clientY - rect.top
+
+  // 转换为画布坐标（考虑缩放和平移）
+  const canvasX = (mouseX - stagePos.value.x) / scale.value
+  const canvasY = (mouseY - stagePos.value.y) / scale.value
+
+  pickedCoord.value = { x: canvasX, y: canvasY }
 }
 
 // Resize observer
@@ -393,12 +435,34 @@ const entityLabelTextConfig = (e: Props['filteredEntities'][number]) => {
     margin-right: 4px;
     font-family: monospace;
   }
-  
+
   :deep(.el-button) {
     color: var(--text-color-secondary);
     &:hover {
       color: var(--text-color);
     }
+  }
+}
+
+.pick-tool {
+  position: absolute;
+  bottom: 120px;
+  right: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  z-index: 10;
+
+  .coord-display {
+    background: var(--glass-bg);
+    backdrop-filter: blur(10px);
+    padding: 4px 12px;
+    border-radius: 4px;
+    border: 1px solid var(--border-color);
+    font-size: 12px;
+    font-family: monospace;
+    color: var(--text-color);
   }
 }
 </style>

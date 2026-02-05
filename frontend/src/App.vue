@@ -4,7 +4,7 @@
       <el-container>
         <el-header class="app-header">
           <div class="logo">
-            <el-icon><Monitor /></el-icon>
+            <img src="@/assets/images/logo/logo.png" alt="logo" class="logo-img" />
             <span>数字孪生二代平台</span>
           </div>
           <el-menu :default-active="activeMenu" mode="horizontal" :ellipsis="false" router class="main-menu">
@@ -44,7 +44,7 @@
 import { computed, ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import zhCn from 'element-plus/dist/locale/zh-cn.mjs'
-import { Monitor, Picture, Connection, VideoPlay, Moon, Sunny, Grid } from '@element-plus/icons-vue'
+import { Picture, Connection, VideoPlay, Moon, Sunny, Grid } from '@element-plus/icons-vue'
 
 // import { AgentUIAnnotation, useAgentUIAnnotation } from 'agent-ui-annotation/vue'
 // import type { Annotation } from 'agent-ui-annotation/vue'
@@ -219,11 +219,10 @@ onMounted(() => {
         0 0 30px rgba(23, 112, 229, 0.6);
     }
 
-    .el-icon {
-      font-size: 26px;
+    .logo-img {
+      height: 32px;
+      width: auto;
       margin-right: 12px;
-      filter: drop-shadow(0 0 8px var(--primary-color));
-      animation: pulse-glow 3s ease-in-out infinite;
     }
   }
 
