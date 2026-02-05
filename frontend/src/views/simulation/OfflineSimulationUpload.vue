@@ -26,6 +26,27 @@
         />
       </el-form-item>
 
+      <el-form-item label="画布尺寸">
+        <div class="canvas-size-inputs">
+          <el-input-number
+            v-model="form.canvasWidth"
+            :min="100"
+            :max="10000"
+            :step="100"
+            controls-position="right"
+          />
+          <span class="size-separator">×</span>
+          <el-input-number
+            v-model="form.canvasHeight"
+            :min="100"
+            :max="10000"
+            :step="100"
+            controls-position="right"
+          />
+          <span class="size-unit">像素</span>
+        </div>
+      </el-form-item>
+
       <el-form-item label="轨迹文件" prop="trajectory" required>
         <el-upload
           ref="trajectoryUploadRef"
@@ -82,7 +103,7 @@
 import { ref, computed, watch } from 'vue'
 import { useOfflineSimulationStore } from '@/stores/offlineSimulation'
 import { ElMessage } from 'element-plus'
-import { Upload, Picture, UploadFilled } from '@element-plus/icons-vue'
+import { Picture, UploadFilled } from '@element-plus/icons-vue'
 import type { UploadFile, UploadUserFile } from 'element-plus'
 
 const props = defineProps<{
@@ -117,7 +138,9 @@ const defaultName = computed(() => {
 
 const form = ref({
   name: '',
-  description: ''
+  description: '',
+  canvasWidth: 1200,
+  canvasHeight: 800
 })
 
 const trajectoryFile = ref<File | null>(null)
@@ -129,7 +152,7 @@ const uploading = ref(false)
 // Reset form when dialog opens
 watch(visible, (val) => {
   if (val) {
-    form.value = { name: '', description: '' }
+    form.value = { name: '', description: '', canvasWidth: 1200, canvasHeight: 800 }
     trajectoryFile.value = null
     backgroundFile.value = null
     trajectoryFileList.value = []
@@ -173,6 +196,8 @@ async function handleUpload() {
   if (form.value.description) {
     formData.append('description', form.value.description)
   }
+  formData.append('canvas_width', String(form.value.canvasWidth))
+  formData.append('canvas_height', String(form.value.canvasHeight))
   formData.append('trajectory', trajectoryFile.value)
   if (backgroundFile.value) {
     formData.append('background', backgroundFile.value)
@@ -191,7 +216,7 @@ async function handleUpload() {
 }
 
 function handleClose() {
-  form.value = { name: '', description: '' }
+  form.value = { name: '', description: '', canvasWidth: 1200, canvasHeight: 800 }
   trajectoryFile.value = null
   backgroundFile.value = null
   trajectoryFileList.value = []
@@ -213,5 +238,21 @@ function handleClose() {
   font-size: 12px;
   color: var(--el-text-color-secondary);
   margin-top: 4px;
+}
+
+.canvas-size-inputs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.size-separator {
+  color: var(--el-text-color-secondary);
+  font-weight: 500;
+}
+
+.size-unit {
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
 }
 </style>

@@ -43,14 +43,16 @@ export function useOfflineSimulationPlayer() {
       time: index,
       simTime: frame.syst,
       entities: frame.actr.map((entity: TrajectoryEntity) => ({
-        id: entity.cfno,
+        id: entity.flno,
         type: 'aircraft',
         position: { x: entity.fttx, y: entity.fttz },
         rotation: entity.ftrt,  // Already in degrees, 0=up, clockwise
         state: 'flying',
         properties: {
+          flightNo: entity.flno,
           callsign: entity.cfno,
-          speed: entity.ftsp
+          speed: entity.ftsp,
+          height: entity.ftty ?? 0
         }
       })),
       events: []

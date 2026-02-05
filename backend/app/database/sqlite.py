@@ -247,6 +247,8 @@ class OfflineSimulationModel(Base):
     background_image = Column(String(255), nullable=True)
     frame_count = Column(Integer, default=0)
     duration = Column(Integer, default=0)  # Duration in seconds
+    canvas_width = Column(Integer, default=1200)  # Canvas width in pixels
+    canvas_height = Column(Integer, default=800)  # Canvas height in pixels
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
@@ -259,6 +261,8 @@ class OfflineSimulationModel(Base):
             "backgroundImage": self.background_image,
             "frameCount": self.frame_count,
             "duration": self.duration,
+            "canvasWidth": self.canvas_width,
+            "canvasHeight": self.canvas_height,
             "createdAt": self.created_at.isoformat() if self.created_at else None,
             "updatedAt": self.updated_at.isoformat() if self.updated_at else None
         }

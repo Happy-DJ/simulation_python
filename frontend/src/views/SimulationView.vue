@@ -26,19 +26,19 @@
         :duration="displayDuration"
         :format-time="displayFormatTime"
         :show-view-toggle="isOfflineMode"
+        v-model:view-mode="canvasViewMode"
         @toggle-play="handleTogglePlay"
         @step-forward="handleStepForward"
         @step-backward="handleStepBackward"
         @time-change="handleTimeChange"
-        @view-mode-change="handleViewModeChange"
       />
 
       <!-- 2D Canvas (online or offline) -->
       <SimulationCanvas
         v-if="canvasViewMode === '2d'"
-        :stage-cfg="stageCfg"
+        :canvas-width="stageCfg.width"
+        :canvas-height="stageCfg.height"
         :bg-image="displayBgImage"
-        :bg-config="bgConfig"
         :filtered-entities="displayEntities"
         :mode="isOfflineMode ? 'offline' : 'online'"
       />
@@ -115,7 +115,7 @@ const {
   filteredSimulations,
   selectedSimulation,
   filteredEntities,
-  bgConfig,
+  bgConfig: _bgConfig, // Reserved for future background config usage
   
   getScenarioName,
   formatTime,
@@ -221,6 +221,22 @@ async function handleSelectOffline(item: OfflineSimulationItem) {
   await offlineStore.loadTrajectory(item.id)
   offlinePlayer.loadTrajectory(offlineStore.currentTrajectory)
   
+  // Apply canvas size from offline simulation
+  stageCfg.width = item.canvasWidth || 1200
+  stageCfg.height = item.canvasHeight || 800
+  
+  // Load background image if available
+  if (item.backgroundImage) {
+    const img = new Image()
+    img.crossOrigin = "anonymous"
+    img.onload = () => {
+      bgImage.value = img
+    }
+    img.src = item.backgroundImage
+  } else {
+    bgImage.value = null
+  }
+  
   // Switch to offline mode
   isOfflineMode.value = true
   canvasViewMode.value = '2d'
@@ -278,11 +294,6 @@ function handleTimeChange() {
     onTimeChange()
   }
   // Offline mode: seekTo already called via displayCurrentTime setter
-}
-
-// Handle 2D/3D view mode change
-function handleViewModeChange(mode: '2d' | '3d') {
-  canvasViewMode.value = mode
 }
 
 // ============ Lifecycle ============

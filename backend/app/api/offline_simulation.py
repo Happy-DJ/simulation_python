@@ -55,6 +55,8 @@ async def parse_trajectory_metadata(trajectory_path: Path) -> tuple[int, int]:
 async def create_offline_simulation(
     name: str = Form(...),
     description: Optional[str] = Form(None),
+    canvas_width: int = Form(1200),
+    canvas_height: int = Form(800),
     trajectory: UploadFile = File(...),
     background: Optional[UploadFile] = File(None),
     db: AsyncSession = Depends(get_db)
@@ -114,7 +116,9 @@ async def create_offline_simulation(
         trajectory_path=f"/uploads/trajectories/{simulation_id}/trajectory.json",
         background_image=background_image_path,
         frame_count=frame_count,
-        duration=duration
+        duration=duration,
+        canvas_width=canvas_width,
+        canvas_height=canvas_height
     )
     db.add(offline_sim)
     await db.flush()

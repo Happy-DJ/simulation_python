@@ -1,34 +1,53 @@
 <template>
-  <div ref="containerRef" class="simulation-3d-canvas">
+  <div
+    ref="containerRef"
+    class="simulation-3d-canvas"
+    @wheel="handleWheel"
+  >
     <canvas ref="canvasRef"></canvas>
     <div v-if="loading" class="loading-overlay">
       <el-icon class="is-loading"><Loading /></el-icon>
       <span>加载3D模型中...</span>
     </div>
+
+    <!-- Zoom Controls -->
+    <div class="zoom-controls">
+      <span class="zoom-value">{{ Math.round(zoomLevel * 100) }}%</span>
+      <el-button text size="small" @click="zoomIn" title="放大">
+        <el-icon><ZoomIn /></el-icon>
+      </el-button>
+      <el-button text size="small" @click="zoomOut" title="缩小">
+        <el-icon><ZoomOut /></el-icon>
+      </el-button>
+      <el-button text size="small" @click="resetView" title="重置">
+        <el-icon><FullScreen /></el-icon>
+      </el-button>
+    </div>
+
   </div>
 </template>
 
 <script setup lang="ts">
-/**
- * 3D Simulation Canvas Component
- * 
- * Uses three.js to render C919 aircraft models with orthographic top-down view.
- * Supports real-time position/rotation updates from trajectory playback.
- * 
- * @file frontend/src/views/simulation/Simulation3DCanvas.vue
- */
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
 import { ElMessage } from 'element-plus'
-import { Loading } from '@element-plus/icons-vue'
+import { Loading, ZoomIn, ZoomOut, FullScreen } from '@element-plus/icons-vue'
 
-// ============ Types ============
+// 天空盒子纹理
+import skyBoxPosX from '@/assets/skyBox/posx.jpg'
+import skyBoxNegX from '@/assets/skyBox/negx.jpg'
+import skyBoxPosY from '@/assets/skyBox/posy.jpg'
+import skyBoxNegY from '@/assets/skyBox/negy.jpg'
+import skyBoxPosZ from '@/assets/skyBox/posz.jpg'
+import skyBoxNegZ from '@/assets/skyBox/negz.jpg'
 
 interface Entity {
   id: string
   position: { x: number; y: number }
-  rotation?: number  // degrees, 0 = north, clockwise
+  rotation?: number
   [key: string]: unknown
 }
 
@@ -39,37 +58,40 @@ interface Props {
   height?: number
 }
 
-// ============ Props ============
-
 const props = withDefaults(defineProps<Props>(), {
   entities: () => [],
   width: 1920,
   height: 1080
 })
 
-// ============ Refs ============
-
 const containerRef = ref<HTMLDivElement>()
 const canvasRef = ref<HTMLCanvasElement>()
 const loading = ref(true)
-
-// ============ Three.js State ============
+const zoomLevel = ref(1)
+const viewMode = ref<'perspective'>('perspective')
 
 let scene: THREE.Scene | null = null
-let camera: THREE.OrthographicCamera | null = null
+let camera: THREE.PerspectiveCamera | null = null
 let renderer: THREE.WebGLRenderer | null = null
+let labelRenderer: CSS2DRenderer | null = null
+let controls: OrbitControls | null = null
 let aircraftModel: THREE.Group | null = null
 let groundMesh: THREE.Mesh | null = null
 let animationFrameId: number | null = null
-
-// Map of entity ID -> cloned aircraft instance
+let aircraftModelBottomOffset = 0
 const aircraftInstances = new Map<string, THREE.Group>()
+const aircraftLabels = new Map<string, CSS2DObject>()
 
-// ============ Lifecycle ============
+const ZOOM_FACTOR = 1.5
+const MIN_ZOOM = 0.05
+const MAX_ZOOM = 10
 
 onMounted(async () => {
   initScene()
   await loadAircraftModel()
+  if (props.backgroundImage) {
+    updateGroundTexture(props.backgroundImage)
+  }
   updateAircraftPositions(props.entities)
   startRenderLoop()
   loading.value = false
@@ -79,274 +101,287 @@ onUnmounted(() => {
   cleanup()
 })
 
-// ============ Watchers ============
-
 watch(() => props.entities, (newEntities) => {
   updateAircraftPositions(newEntities)
 }, { deep: true })
 
 watch(() => props.backgroundImage, (newBg) => {
-  if (newBg) {
-    updateGroundTexture(newBg)
-  }
+  if (newBg) updateGroundTexture(newBg)
 })
-
-// ============ Scene Initialization ============
 
 function initScene(): void {
   if (!canvasRef.value || !containerRef.value) return
 
-  // Create scene with sky blue background
   scene = new THREE.Scene()
-  scene.background = new THREE.Color(0x87ceeb)
 
-  // Create orthographic camera for top-down view
   const containerWidth = containerRef.value.clientWidth || props.width
   const containerHeight = containerRef.value.clientHeight || props.height
-  const aspect = containerWidth / containerHeight
-  const frustumSize = props.height
 
-  camera = new THREE.OrthographicCamera(
-    -frustumSize * aspect / 2,
-    frustumSize * aspect / 2,
-    frustumSize / 2,
-    -frustumSize / 2,
-    1,
-    2000
-  )
-  // Position camera above center, looking down
-  camera.position.set(props.width / 2, 1000, props.height / 2)
-  camera.lookAt(props.width / 2, 0, props.height / 2)
-
-  // Create renderer
-  renderer = new THREE.WebGLRenderer({
-    canvas: canvasRef.value,
-    antialias: true
-  })
+  // 先创建渲染器
+  renderer = new THREE.WebGLRenderer({ canvas: canvasRef.value, antialias: true })
   renderer.setSize(containerWidth, containerHeight)
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 
-  // Add ambient light (soft overall illumination)
-  const ambientLight = new THREE.AmbientLight(0xffffff, 0.6)
-  scene.add(ambientLight)
+  // 创建标签渲染器
+  labelRenderer = new CSS2DRenderer()
+  labelRenderer.setSize(containerWidth, containerHeight)
+  labelRenderer.domElement.style.position = 'absolute'
+  labelRenderer.domElement.style.top = '0px'
+  labelRenderer.domElement.style.left = '0px'
+  labelRenderer.domElement.style.pointerEvents = 'none'
+  containerRef.value.appendChild(labelRenderer.domElement)
 
-  // Add directional light (sun-like)
-  const directionalLight = new THREE.DirectionalLight(0xffffff, 0.4)
+  // 创建相机和控制器（在 renderer 之后）
+  createCamera(containerWidth, containerHeight)
+
+  // 创建天空盒子
+  createSkyBox()
+
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.8)
+  scene.add(ambientLight)
+  const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8)
   directionalLight.position.set(100, 200, 100)
   scene.add(directionalLight)
+  // 添加半球光增加光泽
+  const hemisphereLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.6)
+  scene.add(hemisphereLight)
 
-  // Create ground plane
   createGroundPlane()
-
-  // Listen for window resize
   window.addEventListener('resize', handleResize)
+}
+
+function createSkyBox(): void {
+  if (!scene) return
+
+  const loader = new THREE.CubeTextureLoader()
+  loader.load(
+    [
+      skyBoxPosX, // +X (right)
+      skyBoxNegX, // -X (left)
+      skyBoxPosY, // +Y (top)
+      skyBoxNegY, // -Y (bottom)
+      skyBoxPosZ, // +Z (front)
+      skyBoxNegZ  // -Z (back)
+    ],
+    (texture) => {
+      // 纹理加载完成后设置为背景
+      if (scene) {
+        scene.background = texture
+      }
+    },
+    undefined,
+    (error) => {
+      console.error('Failed to load skybox:', error)
+    }
+  )
+}
+
+function createCamera(width: number, height: number): void {
+  const aspect = width / height
+
+  // 只使用透视相机
+  camera = new THREE.PerspectiveCamera(60, aspect, 1, 5000)
+  camera.position.set(props.width / 2, 500, props.height / 2)
+
+  if (renderer && camera) {
+    controls?.dispose()
+    controls = new OrbitControls(camera, renderer.domElement)
+    controls.enableDamping = true
+    controls.dampingFactor = 0.05
+    controls.target.set(props.width / 2, 0, props.height / 2)
+    // 配置鼠标按键: 左键平移, 中键缩放, 右键旋转
+    controls.mouseButtons = {
+      LEFT: THREE.MOUSE.PAN,
+      MIDDLE: THREE.MOUSE.DOLLY,
+      RIGHT: THREE.MOUSE.ROTATE
+    }
+    // 限制垂直旋转角度，防止翻转 (0 = 正上方, PI = 正下方)
+    controls.minPolarAngle = 0.1
+    controls.maxPolarAngle = Math.PI / 2
+    // 禁用内置滚轮缩放，使用自定义的 handleWheel
+    controls.enableZoom = false
+    controls.update()
+  }
 }
 
 function createGroundPlane(): void {
   if (!scene) return
-
   const groundGeometry = new THREE.PlaneGeometry(props.width, props.height)
-  const groundMaterial = new THREE.MeshBasicMaterial({ 
+  const groundMaterial = new THREE.MeshBasicMaterial({
     color: 0x2a2a2a,
-    side: THREE.DoubleSide
+    side: THREE.DoubleSide,
+    depthWrite: false
   })
   groundMesh = new THREE.Mesh(groundGeometry, groundMaterial)
-  
-  // Rotate to horizontal and position at center
   groundMesh.rotation.x = -Math.PI / 2
   groundMesh.position.set(props.width / 2, 0, props.height / 2)
-  
+  groundMesh.renderOrder = -1
   scene.add(groundMesh)
 }
 
-// ============ Model Loading ============
-
 async function loadAircraftModel(): Promise<void> {
   const loader = new GLTFLoader()
-  
   try {
     const gltf = await loader.loadAsync('/airport/c919/c919.glb')
     const model = gltf.scene
-    
-    // Scale model appropriately for the scene
-    // Adjust this value based on actual model size vs canvas dimensions
-    model.scale.set(10, 10, 10)
-    
-    // Center the model's pivot point if needed
+    model.scale.set(80, 80, 80)
     const box = new THREE.Box3().setFromObject(model)
     const center = box.getCenter(new THREE.Vector3())
-    model.position.sub(center)
-    
+    // 计算模型底部偏移，使模型贴地
+    aircraftModelBottomOffset = -box.min.y
+    // 只水平居中，不调整垂直位置
+    model.position.set(-center.x, 0, -center.z)
     aircraftModel = model
   } catch (error) {
     console.error('Failed to load C919 model:', error)
-    ElMessage.error('加载飞机模型失败，请检查模型文件')
+    ElMessage.error('加载飞机模型失败')
   }
 }
 
-// ============ Aircraft Position Updates ============
-
 function updateAircraftPositions(entities: Entity[]): void {
   if (!scene || !aircraftModel) return
-
   const currentIds = new Set(entities.map(e => e.id))
 
-  // Remove instances that are no longer in entities
+  // 移除不存在的航空器和标签
   for (const [id, instance] of aircraftInstances) {
     if (!currentIds.has(id)) {
+      // 先移除标签（标签是instance的子对象）
+      const label = aircraftLabels.get(id)
+      if (label) {
+        instance.remove(label)  // 从instance中移除
+        label.element?.remove()  // 移除DOM元素
+        aircraftLabels.delete(id)
+      }
       scene.remove(instance)
       disposeObject(instance)
       aircraftInstances.delete(id)
     }
   }
 
-  // Update or create instances for each entity
   for (const entity of entities) {
     let instance = aircraftInstances.get(entity.id)
-
-    // Create new instance if doesn't exist
     if (!instance) {
       instance = aircraftModel.clone()
       scene.add(instance)
       aircraftInstances.set(entity.id, instance)
+
+      // 创建 POI 标签
+      const labelDiv = document.createElement('div')
+      labelDiv.className = 'aircraft-label'
+      labelDiv.textContent = entity.id
+      const label = new CSS2DObject(labelDiv)
+      label.position.set(0, 1, 0)  // 标签在航空器上方
+      instance.add(label)
+      aircraftLabels.set(entity.id, label)
     }
 
-    // Update position: 2D (x, y) -> 3D (x, elevation, z)
-    // y in 2D becomes z in 3D (depth), aircraft hovers slightly above ground
-    instance.position.set(
-      entity.position.x,
-      5,  // Slight elevation above ground
-      entity.position.y
-    )
-
-    // Update rotation around Y axis (vertical axis for top-down view)
-    // 0 degrees = facing up (north), clockwise rotation
+    // 使用 aircraftModelBottomOffset 使航空器贴地
+    instance.position.set(entity.position.x, aircraftModelBottomOffset, entity.position.y)
     if (entity.rotation !== undefined) {
-      const radians = THREE.MathUtils.degToRad(-entity.rotation + 90)
-      instance.rotation.y = radians
+      instance.rotation.y = THREE.MathUtils.degToRad(-entity.rotation - 90)
+    }
+
+    // 更新标签文本
+    const label = aircraftLabels.get(entity.id)
+    if (label && label.element) {
+      label.element.textContent = entity.id
     }
   }
 }
 
-// ============ Ground Texture ============
-
 function updateGroundTexture(imagePath: string): void {
   if (!groundMesh) return
-
   const textureLoader = new THREE.TextureLoader()
-  
-  textureLoader.load(
-    imagePath,
-    (texture) => {
-      // Dispose old material
-      if (groundMesh!.material instanceof THREE.Material) {
-        groundMesh!.material.dispose()
-      }
-      
-      // Apply new textured material
-      groundMesh!.material = new THREE.MeshBasicMaterial({
-        map: texture,
-        side: THREE.DoubleSide
-      })
-    },
-    undefined,
-    (error) => {
-      console.error('Failed to load ground texture:', error)
-    }
-  )
+  textureLoader.load(imagePath, (texture) => {
+    if (groundMesh!.material instanceof THREE.Material) groundMesh!.material.dispose()
+    groundMesh!.material = new THREE.MeshBasicMaterial({
+      map: texture,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    })
+  })
 }
 
-// ============ Render Loop ============
+function zoomIn(): void {
+  zoomLevel.value = Math.min(zoomLevel.value * ZOOM_FACTOR, MAX_ZOOM)
+  updateCameraZoom()
+}
+
+function zoomOut(): void {
+  zoomLevel.value = Math.max(zoomLevel.value / ZOOM_FACTOR, MIN_ZOOM)
+  updateCameraZoom()
+}
+
+function resetView(): void {
+  zoomLevel.value = 1
+  if (containerRef.value) createCamera(containerRef.value.clientWidth, containerRef.value.clientHeight)
+}
+
+function updateCameraZoom(): void {
+  if (!camera || !containerRef.value) return
+  if (camera instanceof THREE.PerspectiveCamera) {
+    camera.zoom = zoomLevel.value
+    camera.updateProjectionMatrix()
+  }
+}
+
+function handleWheel(e: WheelEvent): void {
+  e.preventDefault()
+  if (e.deltaY < 0) zoomIn()
+  else zoomOut()
+}
 
 function startRenderLoop(): void {
   function animate(): void {
     animationFrameId = requestAnimationFrame(animate)
-    
+    controls?.update()
     if (renderer && scene && camera) {
       renderer.render(scene, camera)
+      labelRenderer?.render(scene, camera)
     }
   }
-  
   animate()
 }
 
-// ============ Resize Handler ============
-
 function handleResize(): void {
-  if (!containerRef.value || !renderer || !camera) return
-
+  if (!containerRef.value || !renderer) return
   const width = containerRef.value.clientWidth
   const height = containerRef.value.clientHeight
-
-  // Update renderer size
   renderer.setSize(width, height)
-
-  // Update camera frustum
-  const aspect = width / height
-  const frustumSize = props.height
-
-  camera.left = -frustumSize * aspect / 2
-  camera.right = frustumSize * aspect / 2
-  camera.top = frustumSize / 2
-  camera.bottom = -frustumSize / 2
-  camera.updateProjectionMatrix()
+  labelRenderer?.setSize(width, height)
+  createCamera(width, height)
 }
-
-// ============ Cleanup ============
 
 function disposeObject(obj: THREE.Object3D): void {
   obj.traverse((child) => {
     if (child instanceof THREE.Mesh) {
       child.geometry?.dispose()
-      if (Array.isArray(child.material)) {
-        child.material.forEach(m => m.dispose())
-      } else if (child.material) {
-        child.material.dispose()
-      }
+      if (Array.isArray(child.material)) child.material.forEach(m => m.dispose())
+      else child.material?.dispose()
     }
   })
 }
 
 function cleanup(): void {
-  // Stop render loop
-  if (animationFrameId !== null) {
-    cancelAnimationFrame(animationFrameId)
-    animationFrameId = null
-  }
-
-  // Remove resize listener
+  if (animationFrameId !== null) cancelAnimationFrame(animationFrameId)
   window.removeEventListener('resize', handleResize)
-
-  // Dispose all aircraft instances
-  for (const instance of aircraftInstances.values()) {
-    disposeObject(instance)
+  // 清理标签
+  for (const label of aircraftLabels.values()) {
+    label.element?.remove()
   }
+  aircraftLabels.clear()
+  for (const instance of aircraftInstances.values()) disposeObject(instance)
   aircraftInstances.clear()
-
-  // Dispose ground mesh
-  if (groundMesh) {
-    disposeObject(groundMesh)
-    groundMesh = null
+  if (groundMesh) { disposeObject(groundMesh); groundMesh = null }
+  if (aircraftModel) { disposeObject(aircraftModel); aircraftModel = null }
+  controls?.dispose(); controls = null
+  // 清理标签渲染器
+  if (labelRenderer) {
+    labelRenderer.domElement.remove()
+    labelRenderer = null
   }
-
-  // Dispose aircraft model template
-  if (aircraftModel) {
-    disposeObject(aircraftModel)
-    aircraftModel = null
-  }
-
-  // Dispose renderer
-  if (renderer) {
-    renderer.dispose()
-    renderer = null
-  }
-
-  // Clear scene
-  if (scene) {
-    scene.clear()
-    scene = null
-  }
-
+  renderer?.dispose(); renderer = null
+  scene?.clear(); scene = null
   camera = null
 }
 </script>
@@ -360,10 +395,31 @@ function cleanup(): void {
   border-radius: 4px;
   background: var(--canvas-bg, #1a1a2e);
 
-  canvas {
-    display: block;
-    width: 100%;
-    height: 100%;
+  canvas { display: block; width: 100%; height: 100%; }
+
+  // 航空器 POI 标签样式
+  :deep(.aircraft-label) {
+    background: rgba(0, 120, 255, 0.85);
+    color: #fff;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    pointer-events: none;
+
+    &::after {
+      content: '';
+      position: absolute;
+      bottom: -6px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-left: 6px solid transparent;
+      border-right: 6px solid transparent;
+      border-top: 6px solid rgba(0, 120, 255, 0.85);
+    }
   }
 
   .loading-overlay {
@@ -379,16 +435,36 @@ function cleanup(): void {
     background: rgba(0, 0, 0, 0.6);
     border-radius: 8px;
     backdrop-filter: blur(4px);
+    .el-icon { font-size: 36px; color: var(--el-color-primary); }
+    span { font-size: 14px; color: #fff; }
+  }
 
-    .el-icon {
-      font-size: 36px;
-      color: var(--el-color-primary);
+  .zoom-controls {
+    position: absolute;
+    bottom: 64px;
+    right: 24px;
+    background: var(--glass-bg);
+    backdrop-filter: blur(10px);
+    padding: 4px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    box-shadow: 0 4px 12px var(--shadow-color);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    z-index: 10;
+
+    .zoom-value {
+      font-size: 12px;
+      color: var(--text-color-secondary);
+      width: 48px;
+      text-align: center;
+      margin-right: 4px;
+      font-family: monospace;
     }
-
-    span {
-      font-size: 14px;
-      color: #fff;
-      letter-spacing: 0.5px;
+    :deep(.el-button) {
+      color: var(--text-color-secondary);
+      &:hover { color: var(--text-color); }
     }
   }
 }
