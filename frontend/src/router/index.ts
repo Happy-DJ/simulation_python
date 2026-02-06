@@ -30,6 +30,12 @@ const router = createRouter({
       name: "ComponentManagement",
       component: () => import("@/views/ComponentManagementView.vue"),
       meta: { title: "组件管理" }
+    },
+    {
+      path: "/model-management",
+      name: "ModelManagement",
+      component: () => import("@/views/ModelManagementView.vue"),
+      meta: { title: "模型管理" }
     }
   ]
 })

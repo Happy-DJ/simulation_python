@@ -391,3 +391,36 @@ import type { Component, FunctionalComponent, DefineComponent } from 'vue'
 
 export type VueIconComponent = Component | FunctionalComponent | DefineComponent<Record<string, unknown>, Record<string, unknown>, Record<string, unknown>>
 
+// ============ Model Management Types ============
+
+export interface ModelCategory {
+  id: string
+  name: string
+  code: string
+  icon: string
+  iconColor: string
+  parentId: string | null
+  sortOrder: number
+  modelCount?: number
+  createdAt?: string
+  updatedAt?: string
+  children?: ModelCategory[]
+}
+
+export interface Model3DItem {
+  id: string
+  name: string
+  code: string
+  description?: string
+  categoryId: string | null
+  filePath: string
+  fileName: string
+  fileSize: number
+  fileFormat: string
+  thumbnailPath?: string
+  status: 'enabled' | 'disabled'
+  tags: string[]
+  createdAt?: string
+  updatedAt?: string
+}
+

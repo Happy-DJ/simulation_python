@@ -137,6 +137,7 @@ let animationFrameId: number | null = null
 let raycaster: THREE.Raycaster | null = null
 const aircraftInstances = new Map<string, THREE.Group>()
 const aircraftLabels = new Map<string, CSS2DObject>()
+const aircraftTargets = new Map<string, { x: number; y: number; z: number; rotY: number }>()
 let aircraftModelHeight = 5  // 模型实际高度（默认值）
 
 // Pick point tool state
@@ -351,7 +352,7 @@ async function loadAircraftModel(): Promise<void> {
   try {
     const gltf = await loader.loadAsync('/airport/c919/c919.glb')
     const model = gltf.scene
-    model.scale.set(60, 60, 60)
+    model.scale.set(120, 120, 120)
 
     const box = new THREE.Box3().setFromObject(model)
     // 计算模型实际高度（缩放后）
@@ -397,15 +398,17 @@ function updateAircraftPositions(entities: Entity[]): void {
       }
       scene.remove(instance)
       disposeObject(instance)
+      aircraftTargets.delete(id)
       aircraftInstances.delete(id)
     }
   }
 
   for (const entity of entities) {
     let instance = aircraftInstances.get(entity.id)
+    let isNew = false
     if (!instance) {
+      isNew = true
       instance = aircraftModel.clone()
-      // 确保克隆的实例也投射阴影
       instance.traverse((child) => {
         if (child instanceof THREE.Mesh) {
           child.castShadow = true
@@ -419,15 +422,28 @@ function updateAircraftPositions(entities: Entity[]): void {
       labelDiv.className = 'aircraft-label'
       labelDiv.textContent = entity.id
       const label = new CSS2DObject(labelDiv)
-      label.position.set(0, aircraftModelHeight + 2, 0)  // 标签在航空器顶部上方
+      label.position.set(0, aircraftModelHeight + 2, 0)
       instance.add(label)
       aircraftLabels.set(entity.id, label)
     }
 
-    // 直接使用entity坐标，模型已在容器内居中并贴地
-    instance.position.set(entity.position.x, 0, entity.position.y)
-    if (entity.rotation !== undefined) {
-      instance.rotation.y = THREE.MathUtils.degToRad(-entity.rotation - 90)
+    // 计算目标旋转
+    const targetRotY = entity.rotation !== undefined
+      ? THREE.MathUtils.degToRad(-entity.rotation - 90)
+      : instance.rotation.y
+
+    // 设置目标位置
+    aircraftTargets.set(entity.id, {
+      x: entity.position.x,
+      y: 0,
+      z: entity.position.y,
+      rotY: targetRotY
+    })
+
+    // 新创建的实例直接设置到目标位置
+    if (isNew) {
+      instance.position.set(entity.position.x, 0, entity.position.y)
+      instance.rotation.y = targetRotY
     }
 
     // 更新标签文本
@@ -751,10 +767,55 @@ function renderGizmo(): void {
   cameraHeight.value = camera.position.y
 }
 
+const SMOOTH_SPEED = 1  // 平滑速度系数（k=3时约1秒到达95%，匹配每秒更新间隔）
+const SNAP_THRESHOLD = 0.1  // 距离小于此值直接吸附
+let lastFrameTime = 0
+
+function updateSmoothPositions(): void {
+  const now = performance.now()
+  const deltaTime = lastFrameTime ? Math.min((now - lastFrameTime) / 1000, 0.05) : 0.016
+  lastFrameTime = now
+
+  // 帧率无关的插值因子: 1 - e^(-speed * dt)
+  const factor = 1 - Math.exp(-SMOOTH_SPEED * deltaTime)
+
+  for (const [id, instance] of aircraftInstances) {
+    const target = aircraftTargets.get(id)
+    if (!target) continue
+
+    // 计算距离
+    const dx = target.x - instance.position.x
+    const dy = target.y - instance.position.y
+    const dz = target.z - instance.position.z
+    const dist = Math.sqrt(dx * dx + dy * dy + dz * dz)
+
+    if (dist < SNAP_THRESHOLD) {
+      // 距离很近，直接吸附
+      instance.position.set(target.x, target.y, target.z)
+    } else {
+      // 平滑插值
+      instance.position.x += dx * factor
+      instance.position.y += dy * factor
+      instance.position.z += dz * factor
+    }
+
+    // 旋转平滑插值
+    let deltaRot = target.rotY - instance.rotation.y
+    while (deltaRot > Math.PI) deltaRot -= Math.PI * 2
+    while (deltaRot < -Math.PI) deltaRot += Math.PI * 2
+    if (Math.abs(deltaRot) < 0.001) {
+      instance.rotation.y = target.rotY
+    } else {
+      instance.rotation.y += deltaRot * factor
+    }
+  }
+}
+
 function startRenderLoop(): void {
   function animate(): void {
     animationFrameId = requestAnimationFrame(animate)
     controls?.update()
+    updateSmoothPositions()
     if (renderer && scene && camera) {
       renderer.render(scene, camera)
       labelRenderer?.render(scene, camera)
@@ -793,6 +854,7 @@ function cleanup(): void {
   aircraftLabels.clear()
   for (const instance of aircraftInstances.values()) disposeObject(instance)
   aircraftInstances.clear()
+  aircraftTargets.clear()
   if (groundMesh) { disposeObject(groundMesh); groundMesh = null }
   if (gridFloor) { disposeObject(gridFloor); gridFloor = null }
   gridHelper = null

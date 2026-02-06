@@ -391,6 +391,52 @@ class ComponentVersionSwitch(BaseModel):
 
 # ============ Offline Simulation Schemas ============
 
+# ============ Model Management Schemas ============
+
+class ModelCategoryCreate(BaseModel):
+    """Create model category request"""
+    name: str = Field(..., min_length=1, max_length=100)
+    code: str = Field(..., min_length=1, max_length=50)
+    icon: str = "Folder"
+    iconColor: str = "#409EFF"
+    parentId: Optional[str] = None
+    sortOrder: int = 0
+
+
+class ModelCategoryUpdate(BaseModel):
+    """Update model category request"""
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    code: Optional[str] = Field(None, min_length=1, max_length=50)
+    icon: Optional[str] = None
+    iconColor: Optional[str] = None
+    parentId: Optional[str] = None
+    sortOrder: Optional[int] = None
+
+
+class ModelCategoryReorder(BaseModel):
+    """Reorder model categories request"""
+    items: List[Dict[str, Any]]
+
+
+class Model3DCreate(BaseModel):
+    """Create 3D model request (after file upload)"""
+    name: str = Field(..., min_length=1, max_length=100)
+    code: str = Field(..., min_length=1, max_length=50)
+    description: Optional[str] = None
+    categoryId: Optional[str] = None
+    tags: Optional[List[str]] = None
+
+
+class Model3DUpdate(BaseModel):
+    """Update 3D model request"""
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    code: Optional[str] = Field(None, min_length=1, max_length=50)
+    description: Optional[str] = None
+    categoryId: Optional[str] = None
+    status: Optional[str] = Field(None, pattern="^(enabled|disabled)$")
+    tags: Optional[List[str]] = None
+
+
 class OfflineSimulationCreate(BaseModel):
     """Create offline simulation request"""
     name: str = Field(..., min_length=1, max_length=100)

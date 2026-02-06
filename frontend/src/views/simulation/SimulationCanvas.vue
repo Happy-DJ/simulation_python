@@ -130,6 +130,13 @@ const scale = ref(1)
 const stagePos = ref({ x: 0, y: 0 })
 const airplaneIcon = ref<HTMLImageElement | null>(null)
 
+// 平滑动画状态
+const smoothPositions = ref<Map<string, { x: number; y: number; rotation: number }>>(new Map())
+let animationId: number | null = null
+const SMOOTH_SPEED_2D = 3  // 平滑速度系数（k=3时约1秒到达95%，匹配每秒更新间隔）
+const SNAP_THRESHOLD_2D = 0.1
+let lastFrameTime2D = 0
+
 // Pick point tool state
 const isPickingMode = ref(false)
 const mouseCoord = ref<{ screenX: number; screenY: number; canvasX: number; canvasY: number } | null>(null)
@@ -310,6 +317,63 @@ function togglePickMode() {
   }
 }
 
+function updateSmoothAnimation() {
+  const now = performance.now()
+  const deltaTime = lastFrameTime2D ? Math.min((now - lastFrameTime2D) / 1000, 0.05) : 0.016
+  lastFrameTime2D = now
+
+  const factor = 1 - Math.exp(-SMOOTH_SPEED_2D * deltaTime)
+  const entities = props.filteredEntities
+  let needsUpdate = false
+
+  for (const entity of entities) {
+    const targetX = entity.position?.x || 0
+    const targetY = entity.position?.y || 0
+    const targetRot = entity.rotation || 0
+
+    let current = smoothPositions.value.get(entity.id)
+    if (!current) {
+      smoothPositions.value.set(entity.id, { x: targetX, y: targetY, rotation: targetRot })
+      continue
+    }
+
+    const dx = targetX - current.x
+    const dy = targetY - current.y
+    const dist = Math.sqrt(dx * dx + dy * dy)
+
+    let dRot = targetRot - current.rotation
+    while (dRot > 180) dRot -= 360
+    while (dRot < -180) dRot += 360
+
+    if (dist < SNAP_THRESHOLD_2D && Math.abs(dRot) < 0.1) {
+      // 距离很近，直接吸附
+      if (current.x !== targetX || current.y !== targetY || current.rotation !== targetRot) {
+        current.x = targetX
+        current.y = targetY
+        current.rotation = targetRot
+        needsUpdate = true
+      }
+    } else {
+      current.x += dx * factor
+      current.y += dy * factor
+      current.rotation += dRot * factor
+      needsUpdate = true
+    }
+  }
+
+  // 清理不存在的实体
+  const currentIds = new Set(entities.map(e => e.id))
+  for (const id of smoothPositions.value.keys()) {
+    if (!currentIds.has(id)) smoothPositions.value.delete(id)
+  }
+
+  if (needsUpdate) {
+    smoothPositions.value = new Map(smoothPositions.value)
+  }
+
+  animationId = requestAnimationFrame(updateSmoothAnimation)
+}
+
 function handleCanvasClick(e: MouseEvent) {
   if (!isPickingMode.value || !wrapRef.value) return
 
@@ -399,46 +463,57 @@ onMounted(() => {
   img.onload = () => {
     airplaneIcon.value = img
   }
+  animationId = requestAnimationFrame(updateSmoothAnimation)
 })
 
 onBeforeUnmount(() => {
+  if (animationId !== null) cancelAnimationFrame(animationId)
   resizeObserver?.disconnect()
   window.removeEventListener('keydown', handleKeyDown)
   window.removeEventListener('keyup', handleKeyUp)
 })
 
 // Entity configs
-const entityCircleConfig = (e: Props['filteredEntities'][number]) => ({
-  x: e.position?.x || 0,
-  y: e.position?.y || 0,
-  radius: 8,
-  fill: getCssVar("--primary-color"),
-  stroke: getCssVar("--border-color"),
-  strokeWidth: 1,
-  shadowColor: getCssVar("--primary-color"),
-  shadowBlur: 5
-})
+const entityCircleConfig = (e: Props['filteredEntities'][number]) => {
+  const smooth = smoothPositions.value.get(e.id)
+  return {
+    x: smooth?.x ?? (e.position?.x || 0),
+    y: smooth?.y ?? (e.position?.y || 0),
+    radius: 8,
+    fill: getCssVar("--primary-color"),
+    stroke: getCssVar("--border-color"),
+    strokeWidth: 1,
+    shadowColor: getCssVar("--primary-color"),
+    shadowBlur: 5
+  }
+}
 
-const entityTextConfig = (e: Props['filteredEntities'][number]) => ({
-  x: (e.position?.x || 0) + 10,
-  y: (e.position?.y || 0) - 6,
-  text: e.id,
-  fontSize: 12,
-  fill: getCssVar("--text-color"),
-  shadowColor: "black",
-  shadowBlur: 2
-})
+const entityTextConfig = (e: Props['filteredEntities'][number]) => {
+  const smooth = smoothPositions.value.get(e.id)
+  return {
+    x: (smooth?.x ?? (e.position?.x || 0)) + 10,
+    y: (smooth?.y ?? (e.position?.y || 0)) - 6,
+    text: e.id,
+    fontSize: 12,
+    fill: getCssVar("--text-color"),
+    shadowColor: "black",
+    shadowBlur: 2
+  }
+}
 
-const entityAirplaneConfig = (e: Props['filteredEntities'][number]) => ({
-  image: airplaneIcon.value,
-  x: e.position?.x || 0,
-  y: e.position?.y || 0,
-  width: 80,
-  height: 80,
-  offsetX: 40,
-  offsetY: 40,
-  rotation: e.rotation || 0
-})
+const entityAirplaneConfig = (e: Props['filteredEntities'][number]) => {
+  const smooth = smoothPositions.value.get(e.id)
+  return {
+    image: airplaneIcon.value,
+    x: smooth?.x ?? (e.position?.x || 0),
+    y: smooth?.y ?? (e.position?.y || 0),
+    width: 160,
+    height: 160,
+    offsetX: 80,
+    offsetY: 80,
+    rotation: smooth?.rotation ?? (e.rotation || 0)
+  }
+}
 
 // POI label configs for offline mode
 const LABEL_TAIL_DISTANCE = 55 // Distance from airplane center to label
@@ -447,11 +522,13 @@ const LABEL_FONT_SIZE = 12
 
 // Calculate tail position based on airplane rotation
 const getTailPosition = (e: Props['filteredEntities'][number]) => {
-  const rotation = e.rotation || 0
+  const smooth = smoothPositions.value.get(e.id)
+  const rotation = smooth?.rotation ?? (e.rotation || 0)
+  const posX = smooth?.x ?? (e.position?.x || 0)
+  const posY = smooth?.y ?? (e.position?.y || 0)
   const radians = (rotation * Math.PI) / 180
-  // Tail is opposite to nose direction (assuming rotation 0 = pointing up)
-  const tailX = (e.position?.x || 0) - Math.sin(radians) * LABEL_TAIL_DISTANCE
-  const tailY = (e.position?.y || 0) + Math.cos(radians) * LABEL_TAIL_DISTANCE
+  const tailX = posX - Math.sin(radians) * LABEL_TAIL_DISTANCE
+  const tailY = posY + Math.cos(radians) * LABEL_TAIL_DISTANCE
   return { x: tailX, y: tailY }
 }
 

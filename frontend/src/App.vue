@@ -24,6 +24,10 @@
               <el-icon><Grid /></el-icon>
               <span>组件管理</span>
             </el-menu-item>
+            <el-menu-item index="/model-management">
+              <el-icon><Box /></el-icon>
+              <span>模型管理</span>
+            </el-menu-item>
           </el-menu>
           <div class="header-actions">
             <el-switch v-model="isDark" inline-prompt :active-icon="Moon" :inactive-icon="Sunny" @change="toggleTheme" class="theme-switch" />
@@ -44,7 +48,7 @@
 import { computed, ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import zhCn from 'element-plus/dist/locale/zh-cn.mjs'
-import { Picture, Connection, VideoPlay, Moon, Sunny, Grid } from '@element-plus/icons-vue'
+import { Picture, Connection, VideoPlay, Moon, Sunny, Grid, Box } from '@element-plus/icons-vue'
 
 // import { AgentUIAnnotation, useAgentUIAnnotation } from 'agent-ui-annotation/vue'
 // import type { Annotation } from 'agent-ui-annotation/vue'

@@ -236,6 +236,74 @@ class ComponentVersionModel(Base):
         }
 
 
+class ModelCategoryModel(Base):
+    """Model category database model for hierarchical classification"""
+    __tablename__ = "model_categories"
+
+    id = Column(String(36), primary_key=True)
+    name = Column(String(100), nullable=False)
+    code = Column(String(50), nullable=False)
+    icon = Column(String(50), nullable=True, default="Folder")
+    icon_color = Column(String(20), nullable=True, default="#409EFF")
+    parent_id = Column(String(36), nullable=True)
+    sort_order = Column(Integer, default=0)
+    model_count = Column(Integer, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "code": self.code,
+            "icon": self.icon,
+            "iconColor": self.icon_color,
+            "parentId": self.parent_id,
+            "sortOrder": self.sort_order,
+            "modelCount": self.model_count,
+            "createdAt": self.created_at.isoformat() if self.created_at else None,
+            "updatedAt": self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
+class Model3DModel(Base):
+    """3D model database model"""
+    __tablename__ = "models_3d"
+
+    id = Column(String(36), primary_key=True)
+    name = Column(String(100), nullable=False)
+    code = Column(String(50), nullable=False, unique=True)
+    description = Column(Text, nullable=True)
+    category_id = Column(String(36), nullable=True)
+    file_path = Column(String(255), nullable=False)
+    file_name = Column(String(255), nullable=False)
+    file_size = Column(Integer, default=0)
+    file_format = Column(String(20), nullable=False)
+    thumbnail_path = Column(String(255), nullable=True)
+    status = Column(String(20), default="enabled")
+    tags = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "code": self.code,
+            "description": self.description,
+            "categoryId": self.category_id,
+            "filePath": self.file_path,
+            "fileName": self.file_name,
+            "fileSize": self.file_size,
+            "fileFormat": self.file_format,
+            "thumbnailPath": self.thumbnail_path,
+            "status": self.status,
+            "tags": json.loads(self.tags) if self.tags else [],
+            "createdAt": self.created_at.isoformat() if self.created_at else None,
+            "updatedAt": self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
 class OfflineSimulationModel(Base):
     """Offline simulation database model for trajectory playback"""
     __tablename__ = "offline_simulations"

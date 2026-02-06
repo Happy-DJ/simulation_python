@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 
 from .config import settings
 from .database.sqlite import init_db, close_db
-from .api import image_source, scenario, simulation, upload, component, sse, offline_simulation
+from .api import image_source, scenario, simulation, upload, component, sse, offline_simulation, model
 
 
 @asynccontextmanager
@@ -61,6 +61,7 @@ app.include_router(upload.router, prefix="/api/upload", tags=["文件上传"])
 app.include_router(component.router, prefix="/api/components", tags=["组件管理"])
 app.include_router(sse.router, prefix="/api/sse", tags=["实时事件"])
 app.include_router(offline_simulation.router, prefix="/api/offline-simulations", tags=["离线仿真"])
+app.include_router(model.router, prefix="/api/models", tags=["模型管理"])
 
 app.openapi_tags = [
     {"name": "图源管理", "description": "图源配置、背景图上传与资源点位管理"},
@@ -70,6 +71,7 @@ app.openapi_tags = [
     {"name": "组件管理", "description": "组件分类与组件定义管理"},
     {"name": "实时事件", "description": "SSE 实时事件推送"},
     {"name": "离线仿真", "description": "离线轨迹回放管理"},
+    {"name": "模型管理", "description": "三维模型分类与模型管理"},
     {"name": "健康检查", "description": "服务健康检查"}
 ]
 
