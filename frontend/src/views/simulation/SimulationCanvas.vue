@@ -2,12 +2,12 @@
   <div
     ref="wrapRef"
     class="konva-wrap"
-    :class="{ 'pan-active': isPanning, 'pan-ready': isSpacePressed && !isPanning }"
+    :class="{ 'pan-active': isPanning, 'pan-ready': isSpacePressed && !isPanning, 'picking-mode': isPickingMode }"
     @wheel="handleWheel"
     @mousedown="handleMouseDown"
     @mousemove="handleMouseMove"
     @mouseup="handleMouseUp"
-    @mouseleave="handleMouseUp"
+    @mouseleave="handleMouseLeave"
     @click="handleCanvasClick"
   >
     <v-stage ref="stageRef" :config="computedStageCfg">
@@ -36,23 +36,31 @@
       </v-layer>
     </v-stage>
 
-    <!-- Pick Point Tool -->
-    <div class="pick-tool">
-      <el-button
-        :type="isPickingMode ? 'primary' : 'default'"
-        size="small"
-        @click="togglePickMode"
-        title="取点工具"
-      >
-        <el-icon><Aim /></el-icon>
-      </el-button>
-      <div v-if="pickedCoord" class="coord-display">
-        X: {{ pickedCoord.x.toFixed(0) }}, Y: {{ pickedCoord.y.toFixed(0) }}
+    <!-- Picked Point Markers -->
+    <div
+      v-for="(marker, index) in pickedMarkers"
+      :key="marker.id"
+      class="marker-pin"
+      :style="getMarkerStyle(marker)"
+      @click.stop="copyMarkerCoord(marker)"
+    >
+      <el-icon class="pin-icon"><LocationFilled /></el-icon>
+      <div class="marker-delete" @click.stop="removeMarker(index)">
+        <el-icon><Close /></el-icon>
       </div>
     </div>
 
+    <!-- Mouse Follow Coordinate (when picking) -->
+    <div
+      v-if="isPickingMode && mouseCoord"
+      class="mouse-coord-follow"
+      :style="{ left: mouseCoord.screenX + 'px', top: mouseCoord.screenY + 'px' }"
+    >
+      X: {{ mouseCoord.canvasX.toFixed(0) }}, Y: {{ mouseCoord.canvasY.toFixed(0) }}
+    </div>
+
     <!-- Zoom Controls (Bottom Right) -->
-    <div class="zoom-controls">
+    <div class="zoom-controls" @click.stop>
       <span class="zoom-value">{{ Math.round(scale * 100) }}%</span>
       <el-button text size="small" @click="zoomIn" title="放大">
         <el-icon><ZoomIn /></el-icon>
@@ -63,13 +71,33 @@
       <el-button text size="small" @click="resetZoom" title="重置">
         <el-icon><FullScreen /></el-icon>
       </el-button>
+      <el-divider direction="vertical" />
+      <el-button
+        text
+        size="small"
+        :class="{ 'is-active': isPickingMode }"
+        @click="togglePickMode"
+        title="取点工具"
+      >
+        <el-icon><Aim /></el-icon>
+      </el-button>
+      <el-button
+        v-if="pickedMarkers.length > 0"
+        text
+        size="small"
+        @click="copyAllMarkers"
+        title="复制全部坐标"
+      >
+        <el-icon><CopyDocument /></el-icon>
+      </el-button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
-import { ZoomIn, ZoomOut, FullScreen, Aim } from '@element-plus/icons-vue'
+import { ZoomIn, ZoomOut, FullScreen, Aim, LocationFilled, Close, CopyDocument } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 
 const getCssVar = (name: string) => {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -104,7 +132,15 @@ const airplaneIcon = ref<HTMLImageElement | null>(null)
 
 // Pick point tool state
 const isPickingMode = ref(false)
-const pickedCoord = ref<{ x: number; y: number } | null>(null)
+const mouseCoord = ref<{ screenX: number; screenY: number; canvasX: number; canvasY: number } | null>(null)
+
+interface PickedMarker {
+  id: string
+  x: number
+  y: number
+}
+const pickedMarkers = ref<PickedMarker[]>([])
+let markerIdCounter = 0
 
 // Pan state
 const isSpacePressed = ref(false)
@@ -185,6 +221,16 @@ function handleMouseDown(e: MouseEvent) {
 }
 
 function handleMouseMove(e: MouseEvent) {
+  // Update mouse coordinate for picking mode
+  if (isPickingMode.value && wrapRef.value) {
+    const rect = wrapRef.value.getBoundingClientRect()
+    const screenX = e.clientX - rect.left
+    const screenY = e.clientY - rect.top
+    const canvasX = (screenX - stagePos.value.x) / scale.value
+    const canvasY = (screenY - stagePos.value.y) / scale.value
+    mouseCoord.value = { screenX: screenX + 15, screenY: screenY - 30, canvasX, canvasY }
+  }
+
   if (!isPanning.value) return
   const dx = e.clientX - lastPointerPos.value.x
   const dy = e.clientY - lastPointerPos.value.y
@@ -199,10 +245,19 @@ function handleMouseUp() {
   isPanning.value = false
 }
 
+function handleMouseLeave() {
+  isPanning.value = false
+  mouseCoord.value = null
+}
+
 function handleKeyDown(e: KeyboardEvent) {
   if (e.code === 'Space' && !e.repeat) {
     e.preventDefault()
     isSpacePressed.value = true
+  }
+  if (e.code === 'Escape' && isPickingMode.value) {
+    isPickingMode.value = false
+    mouseCoord.value = null
   }
 }
 
@@ -251,7 +306,7 @@ function handleWheel(e: WheelEvent) {
 function togglePickMode() {
   isPickingMode.value = !isPickingMode.value
   if (!isPickingMode.value) {
-    pickedCoord.value = null
+    mouseCoord.value = null
   }
 }
 
@@ -266,7 +321,55 @@ function handleCanvasClick(e: MouseEvent) {
   const canvasX = (mouseX - stagePos.value.x) / scale.value
   const canvasY = (mouseY - stagePos.value.y) / scale.value
 
-  pickedCoord.value = { x: canvasX, y: canvasY }
+  // Add marker
+  const marker: PickedMarker = {
+    id: `marker_${++markerIdCounter}`,
+    x: canvasX,
+    y: canvasY
+  }
+  pickedMarkers.value.push(marker)
+
+  // Copy to clipboard
+  copyCoordToClipboard(canvasX, canvasY)
+}
+
+function getMarkerStyle(marker: PickedMarker) {
+  const screenX = marker.x * scale.value + stagePos.value.x
+  const screenY = marker.y * scale.value + stagePos.value.y
+  return {
+    left: `${screenX}px`,
+    top: `${screenY}px`
+  }
+}
+
+function removeMarker(index: number) {
+  pickedMarkers.value.splice(index, 1)
+}
+
+function copyMarkerCoord(marker: PickedMarker) {
+  copyCoordToClipboard(marker.x, marker.y)
+}
+
+async function copyCoordToClipboard(x: number, y: number) {
+  const text = `X: ${x.toFixed(0)}, Y: ${y.toFixed(0)}`
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success(`已复制: ${text}`)
+  } catch {
+    ElMessage.error('复制失败')
+  }
+}
+
+async function copyAllMarkers() {
+  const text = pickedMarkers.value
+    .map((m, i) => `${i + 1}. X: ${m.x.toFixed(0)}, Y: ${m.y.toFixed(0)}`)
+    .join('\n')
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success(`已复制 ${pickedMarkers.value.length} 个坐标`)
+  } catch {
+    ElMessage.error('复制失败')
+  }
 }
 
 // Resize observer
@@ -410,6 +513,10 @@ const entityLabelTextConfig = (e: Props['filteredEntities'][number]) => {
   &.pan-active {
     cursor: grabbing;
   }
+
+  &.picking-mode {
+    cursor: crosshair;
+  }
 }
 
 .zoom-controls {
@@ -441,28 +548,70 @@ const entityLabelTextConfig = (e: Props['filteredEntities'][number]) => {
     &:hover {
       color: var(--text-color);
     }
+    &.is-active {
+      color: var(--el-color-primary);
+    }
+  }
+
+  :deep(.el-divider--vertical) {
+    margin: 0 4px;
+    height: 16px;
   }
 }
 
-.pick-tool {
+.marker-pin {
   position: absolute;
-  bottom: 120px;
-  right: 24px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-  z-index: 10;
+  transform: translate(-50%, -100%);
+  cursor: pointer;
+  z-index: 20;
+  transition: transform 0.1s ease;
 
-  .coord-display {
-    background: var(--glass-bg);
-    backdrop-filter: blur(10px);
-    padding: 4px 12px;
-    border-radius: 4px;
-    border: 1px solid var(--border-color);
-    font-size: 12px;
-    font-family: monospace;
-    color: var(--text-color);
+  &:hover {
+    transform: translate(-50%, -100%) scale(1.1);
   }
+
+  .pin-icon {
+    font-size: 28px;
+    color: var(--el-color-danger);
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+  }
+
+  .marker-delete {
+    position: absolute;
+    top: -4px;
+    right: -10px;
+    width: 16px;
+    height: 16px;
+    background: var(--el-color-danger);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+
+    .el-icon {
+      font-size: 10px;
+      color: #fff;
+    }
+  }
+
+  &:hover .marker-delete {
+    opacity: 1;
+  }
+}
+
+.mouse-coord-follow {
+  position: absolute;
+  pointer-events: none;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: monospace;
+  white-space: nowrap;
+  z-index: 100;
 }
 </style>

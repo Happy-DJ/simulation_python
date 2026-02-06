@@ -2,8 +2,11 @@
   <div
     ref="containerRef"
     class="simulation-3d-canvas"
+    :class="{ 'picking-mode': isPickingMode }"
     @wheel="handleWheel"
     @click="handleCanvasClick"
+    @mousemove="handleMouseMove"
+    @mouseleave="handleMouseLeave"
   >
     <canvas ref="canvasRef"></canvas>
     <div v-if="loading" class="loading-overlay">
@@ -11,23 +14,37 @@
       <span>加载3D模型中...</span>
     </div>
 
-    <!-- Pick Point Tool -->
-    <div class="pick-tool">
-      <el-button
-        :type="isPickingMode ? 'primary' : 'default'"
-        size="small"
-        @click="togglePickMode"
-        title="取点工具"
-      >
-        <el-icon><Aim /></el-icon>
-      </el-button>
-      <div v-if="pickedCoord" class="coord-display">
-        X: {{ pickedCoord.x.toFixed(0) }}, Y: {{ pickedCoord.z.toFixed(0) }}
+    <!-- Picked Point Markers -->
+    <div
+      v-for="(marker, index) in pickedMarkers"
+      :key="marker.id"
+      class="marker-pin"
+      :style="getMarkerScreenStyle(marker)"
+      @click.stop="copyMarkerCoord(marker)"
+    >
+      <el-icon class="pin-icon"><LocationFilled /></el-icon>
+      <div class="marker-delete" @click.stop="removeMarker(index)">
+        <el-icon><Close /></el-icon>
       </div>
     </div>
 
+    <!-- Mouse Follow Coordinate (when picking) -->
+    <div
+      v-if="isPickingMode && mouseCoord"
+      class="mouse-coord-follow"
+      :style="{ left: mouseCoord.screenX + 'px', top: mouseCoord.screenY + 'px' }"
+    >
+      X: {{ mouseCoord.canvasX.toFixed(0) }}, Y: {{ mouseCoord.canvasY.toFixed(0) }}
+    </div>
+
+    <!-- 3D Gizmo and Camera Height -->
+    <div class="scene-gizmo">
+      <canvas ref="gizmoCanvasRef" width="100" height="100"></canvas>
+      <div class="camera-height">H: {{ cameraHeight.toFixed(0) }}</div>
+    </div>
+
     <!-- Zoom Controls -->
-    <div class="zoom-controls">
+    <div class="zoom-controls" @click.stop>
       <span class="zoom-value">{{ Math.round(zoomLevel * 100) }}%</span>
       <el-button text size="small" @click="zoomIn" title="放大">
         <el-icon><ZoomIn /></el-icon>
@@ -37,6 +54,25 @@
       </el-button>
       <el-button text size="small" @click="resetView" title="重置">
         <el-icon><FullScreen /></el-icon>
+      </el-button>
+      <el-divider direction="vertical" />
+      <el-button
+        text
+        size="small"
+        :class="{ 'is-active': isPickingMode }"
+        @click="togglePickMode"
+        title="取点工具"
+      >
+        <el-icon><Aim /></el-icon>
+      </el-button>
+      <el-button
+        v-if="pickedMarkers.length > 0"
+        text
+        size="small"
+        @click="copyAllMarkers"
+        title="复制全部坐标"
+      >
+        <el-icon><CopyDocument /></el-icon>
       </el-button>
     </div>
 
@@ -50,7 +86,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
 import { ElMessage } from 'element-plus'
-import { Loading, ZoomIn, ZoomOut, FullScreen, Aim } from '@element-plus/icons-vue'
+import { Loading, ZoomIn, ZoomOut, FullScreen, Aim, LocationFilled, Close, CopyDocument } from '@element-plus/icons-vue'
 
 // 天空盒子纹理
 import skyBoxPosX from '@/assets/skyBox/posx.jpg'
@@ -82,8 +118,10 @@ const props = withDefaults(defineProps<Props>(), {
 
 const containerRef = ref<HTMLDivElement>()
 const canvasRef = ref<HTMLCanvasElement>()
+const gizmoCanvasRef = ref<HTMLCanvasElement>()
 const loading = ref(true)
 const zoomLevel = ref(1)
+const cameraHeight = ref(500)
 const viewMode = ref<'perspective'>('perspective')
 
 let scene: THREE.Scene | null = null
@@ -93,14 +131,26 @@ let labelRenderer: CSS2DRenderer | null = null
 let controls: OrbitControls | null = null
 let aircraftModel: THREE.Group | null = null
 let groundMesh: THREE.Mesh | null = null
+let gridHelper: THREE.GridHelper | null = null
+let gridFloor: THREE.Mesh | null = null
 let animationFrameId: number | null = null
 let raycaster: THREE.Raycaster | null = null
 const aircraftInstances = new Map<string, THREE.Group>()
 const aircraftLabels = new Map<string, CSS2DObject>()
+let aircraftModelHeight = 5  // 模型实际高度（默认值）
 
 // Pick point tool state
 const isPickingMode = ref(false)
-const pickedCoord = ref<{ x: number; y: number; z: number } | null>(null)
+const mouseCoord = ref<{ screenX: number; screenY: number; canvasX: number; canvasY: number } | null>(null)
+
+interface PickedMarker {
+  id: string
+  x: number
+  y: number
+  z: number
+}
+const pickedMarkers = ref<PickedMarker[]>([])
+let markerIdCounter = 0
 
 // 实际画布尺寸（优先使用背景图片原始尺寸）
 const actualCanvasWidth = ref(props.width)
@@ -119,10 +169,12 @@ onMounted(async () => {
   updateAircraftPositions(props.entities)
   startRenderLoop()
   loading.value = false
+  window.addEventListener('keydown', handleKeyDown)
 })
 
 onUnmounted(() => {
   cleanup()
+  window.removeEventListener('keydown', handleKeyDown)
 })
 
 watch(() => props.entities, (newEntities) => {
@@ -184,6 +236,31 @@ function initScene(): void {
   scene.add(hemisphereLight)
 
   createGroundPlane()
+
+  // 创建网格（深色不透明背景 + 白色网格线）
+  const gridSize = Math.max(actualCanvasWidth.value, actualCanvasHeight.value) * 4
+  const cellSize = 100
+  const totalCells = Math.ceil(gridSize / cellSize)
+  gridHelper = new THREE.GridHelper(gridSize, totalCells, 0xffffff, 0x666666)
+  gridHelper.position.set(actualCanvasWidth.value / 2, 0, actualCanvasHeight.value / 2)
+  gridHelper.renderOrder = 0
+  if (Array.isArray(gridHelper.material)) {
+    gridHelper.material.forEach(m => { m.depthWrite = false })
+  } else {
+    gridHelper.material.depthWrite = false
+  }
+  scene.add(gridHelper)
+
+  // 创建网格深色背景地面（比网格更大，不透明）
+  const floorSize = gridSize * 1.5
+  const floorGeometry = new THREE.PlaneGeometry(floorSize, floorSize)
+  const floorMaterial = new THREE.MeshBasicMaterial({ color: 0x1a1a2e, side: THREE.DoubleSide })
+  gridFloor = new THREE.Mesh(floorGeometry, floorMaterial)
+  gridFloor.rotation.x = -Math.PI / 2
+  gridFloor.position.set(actualCanvasWidth.value / 2, -1, actualCanvasHeight.value / 2)
+  gridFloor.renderOrder = -1
+  scene.add(gridFloor)
+
   raycaster = new THREE.Raycaster()
   window.addEventListener('resize', handleResize)
 }
@@ -217,8 +294,16 @@ function createSkyBox(): void {
 function createCamera(width: number, height: number): void {
   const aspect = width / height
 
-  camera = new THREE.PerspectiveCamera(60, aspect, 1, 10000)
-  camera.position.set(actualCanvasWidth.value / 2, 500, actualCanvasHeight.value / 2)
+  // 计算能看到全场景的初始高度
+  const fovRad = THREE.MathUtils.degToRad(60 / 2)
+  const heightForScene = Math.max(
+    actualCanvasWidth.value / aspect,
+    actualCanvasHeight.value
+  ) / (2 * Math.tan(fovRad))
+  const initialHeight = heightForScene * 1.1  // 留10%边距
+
+  camera = new THREE.PerspectiveCamera(60, aspect, 1, 50000)
+  camera.position.set(actualCanvasWidth.value / 2, initialHeight, actualCanvasHeight.value / 2)
 
   if (renderer && camera) {
     controls?.dispose()
@@ -231,11 +316,14 @@ function createCamera(width: number, height: number): void {
       MIDDLE: THREE.MOUSE.DOLLY,
       RIGHT: THREE.MOUSE.ROTATE
     }
-    controls.minPolarAngle = 0.1
-    controls.maxPolarAngle = Math.PI / 2
-    controls.enableZoom = false
+    controls.minPolarAngle = 0  // 允许90度垂直俯视
+    controls.maxPolarAngle = Math.PI / 2 - 0.05  // 严格限制不能低于地面
+    controls.enableZoom = false  // 禁用内置缩放，使用自定义滚轮
     controls.update()
   }
+
+  // 更新缩放显示
+  zoomLevel.value = 1
 }
 
 function createGroundPlane(): void {
@@ -245,13 +333,16 @@ function createGroundPlane(): void {
     color: 0x2a2a2a,
     side: THREE.DoubleSide,
     roughness: 0.8,
-    metalness: 0.2
+    metalness: 0.2,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1
   })
   groundMesh = new THREE.Mesh(groundGeometry, groundMaterial)
   groundMesh.rotation.x = -Math.PI / 2
   groundMesh.position.set(actualCanvasWidth.value / 2, 0, actualCanvasHeight.value / 2)
   groundMesh.receiveShadow = true
-  groundMesh.renderOrder = -1
+  groundMesh.renderOrder = 1
   scene.add(groundMesh)
 }
 
@@ -263,6 +354,8 @@ async function loadAircraftModel(): Promise<void> {
     model.scale.set(60, 60, 60)
 
     const box = new THREE.Box3().setFromObject(model)
+    // 计算模型实际高度（缩放后）
+    aircraftModelHeight = box.max.y - box.min.y
     const center = box.getCenter(new THREE.Vector3())
 
     // 创建容器Group作为航空器的根节点
@@ -326,7 +419,7 @@ function updateAircraftPositions(entities: Entity[]): void {
       labelDiv.className = 'aircraft-label'
       labelDiv.textContent = entity.id
       const label = new CSS2DObject(labelDiv)
-      label.position.set(0, 1, 0)  // 标签在航空器上方
+      label.position.set(0, aircraftModelHeight + 2, 0)  // 标签在航空器顶部上方
       instance.add(label)
       aircraftLabels.set(entity.id, label)
     }
@@ -367,20 +460,56 @@ function updateGroundTexture(imagePath: string): void {
       map: texture,
       side: THREE.DoubleSide,
       roughness: 0.8,
-      metalness: 0.2
+      metalness: 0.2,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
     })
     groundMesh = new THREE.Mesh(groundGeometry, groundMaterial)
     groundMesh.rotation.x = -Math.PI / 2
     groundMesh.position.set(imgWidth / 2, 0, imgHeight / 2)
     groundMesh.receiveShadow = true
-    groundMesh.renderOrder = -1
+    groundMesh.renderOrder = 1
     scene!.add(groundMesh)
 
-    // 更新相机位置和target
-    if (camera && controls) {
-      camera.position.set(imgWidth / 2, 500, imgHeight / 2)
+    // 更新相机位置和target（自动计算适配高度）
+    if (camera && controls && containerRef.value) {
+      const aspect = containerRef.value.clientWidth / containerRef.value.clientHeight
+      const fovRad = THREE.MathUtils.degToRad(60 / 2)
+      const heightForScene = Math.max(imgWidth / aspect, imgHeight) / (2 * Math.tan(fovRad))
+      camera.position.set(imgWidth / 2, heightForScene * 1.1, imgHeight / 2)
+      camera.far = 50000
+      camera.updateProjectionMatrix()
       controls.target.set(imgWidth / 2, 0, imgHeight / 2)
       controls.update()
+      zoomLevel.value = 1
+    }
+
+    // 更新网格
+    if (scene) {
+      if (gridHelper) { scene.remove(gridHelper) }
+      const newGridSize = Math.max(imgWidth, imgHeight) * 4
+      const totalCells = Math.ceil(newGridSize / 100)
+      gridHelper = new THREE.GridHelper(newGridSize, totalCells, 0xffffff, 0x666666)
+      gridHelper.position.set(imgWidth / 2, 0, imgHeight / 2)
+      gridHelper.renderOrder = 0
+      if (Array.isArray(gridHelper.material)) {
+        gridHelper.material.forEach(m => { m.depthWrite = false })
+      } else {
+        gridHelper.material.depthWrite = false
+      }
+      scene.add(gridHelper)
+
+      // 更新网格深色背景
+      if (gridFloor) { scene.remove(gridFloor); disposeObject(gridFloor) }
+      const floorSize = newGridSize * 1.5
+      const floorGeometry2 = new THREE.PlaneGeometry(floorSize, floorSize)
+      const floorMaterial2 = new THREE.MeshBasicMaterial({ color: 0x1a1a2e, side: THREE.DoubleSide })
+      gridFloor = new THREE.Mesh(floorGeometry2, floorMaterial2)
+      gridFloor.rotation.x = -Math.PI / 2
+      gridFloor.position.set(imgWidth / 2, -1, imgHeight / 2)
+      gridFloor.renderOrder = -1
+      scene.add(gridFloor)
     }
 
     // 更新方向光位置和阴影范围
@@ -398,26 +527,54 @@ function updateGroundTexture(imagePath: string): void {
 }
 
 function zoomIn(): void {
-  zoomLevel.value = Math.min(zoomLevel.value * ZOOM_FACTOR, MAX_ZOOM)
-  updateCameraZoom()
+  if (!camera) return
+  const minHeight = 50  // 最低高度
+  const newY = camera.position.y / ZOOM_FACTOR
+  camera.position.y = Math.max(newY, minHeight)
+  if (controls) {
+    controls.update()
+  }
+  updateZoomDisplay()
 }
 
 function zoomOut(): void {
-  zoomLevel.value = Math.max(zoomLevel.value / ZOOM_FACTOR, MIN_ZOOM)
-  updateCameraZoom()
+  if (!camera) return
+  // 最大高度：网格范围（场景最大边 * 2）
+  const maxHeight = Math.max(actualCanvasWidth.value, actualCanvasHeight.value) * 2
+  const newY = camera.position.y * ZOOM_FACTOR
+  camera.position.y = Math.min(newY, maxHeight)
+  if (controls) {
+    controls.update()
+  }
+  updateZoomDisplay()
 }
 
 function resetView(): void {
+  if (!camera || !controls || !containerRef.value) return
+  const aspect = containerRef.value.clientWidth / containerRef.value.clientHeight
+  const fovRad = THREE.MathUtils.degToRad(60 / 2)
+  const heightForScene = Math.max(
+    actualCanvasWidth.value / aspect,
+    actualCanvasHeight.value
+  ) / (2 * Math.tan(fovRad))
+  camera.position.set(actualCanvasWidth.value / 2, heightForScene * 1.1, actualCanvasHeight.value / 2)
+  controls.target.set(actualCanvasWidth.value / 2, 0, actualCanvasHeight.value / 2)
+  camera.zoom = 1
+  camera.updateProjectionMatrix()
+  controls.update()
   zoomLevel.value = 1
-  if (containerRef.value) createCamera(containerRef.value.clientWidth, containerRef.value.clientHeight)
 }
 
-function updateCameraZoom(): void {
+function updateZoomDisplay(): void {
   if (!camera || !containerRef.value) return
-  if (camera instanceof THREE.PerspectiveCamera) {
-    camera.zoom = zoomLevel.value
-    camera.updateProjectionMatrix()
-  }
+  const aspect = containerRef.value.clientWidth / containerRef.value.clientHeight
+  const fovRad = THREE.MathUtils.degToRad(60 / 2)
+  const initialHeight = Math.max(
+    actualCanvasWidth.value / aspect,
+    actualCanvasHeight.value
+  ) / (2 * Math.tan(fovRad)) * 1.1
+  // 缩放比例 = 初始高度 / 当前高度（高度越低越大）
+  zoomLevel.value = initialHeight / camera.position.y
 }
 
 function handleWheel(e: WheelEvent): void {
@@ -427,11 +584,47 @@ function handleWheel(e: WheelEvent): void {
 }
 
 // Pick point tool functions
+function handleKeyDown(e: KeyboardEvent) {
+  if (e.code === 'Escape' && isPickingMode.value) {
+    isPickingMode.value = false
+    mouseCoord.value = null
+  }
+}
+
 function togglePickMode() {
   isPickingMode.value = !isPickingMode.value
   if (!isPickingMode.value) {
-    pickedCoord.value = null
+    mouseCoord.value = null
   }
+}
+
+function handleMouseMove(e: MouseEvent) {
+  if (!isPickingMode.value || !containerRef.value || !camera || !raycaster || !groundMesh) return
+
+  const rect = containerRef.value.getBoundingClientRect()
+  const screenX = e.clientX - rect.left
+  const screenY = e.clientY - rect.top
+  const mouseX = (screenX / rect.width) * 2 - 1
+  const mouseY = -(screenY / rect.height) * 2 + 1
+
+  raycaster.setFromCamera(new THREE.Vector2(mouseX, mouseY), camera)
+  const intersects = raycaster.intersectObject(groundMesh)
+
+  if (intersects.length > 0) {
+    const point = intersects[0].point
+    mouseCoord.value = {
+      screenX: screenX + 15,
+      screenY: screenY - 30,
+      canvasX: point.x,
+      canvasY: point.z
+    }
+  } else {
+    mouseCoord.value = null
+  }
+}
+
+function handleMouseLeave() {
+  mouseCoord.value = null
 }
 
 function handleCanvasClick(e: MouseEvent) {
@@ -446,8 +639,116 @@ function handleCanvasClick(e: MouseEvent) {
 
   if (intersects.length > 0) {
     const point = intersects[0].point
-    pickedCoord.value = { x: point.x, y: point.y, z: point.z }
+    const marker: PickedMarker = {
+      id: `marker_${++markerIdCounter}`,
+      x: point.x,
+      y: point.y,
+      z: point.z
+    }
+    pickedMarkers.value.push(marker)
+    copyCoordToClipboard(point.x, point.z)
   }
+}
+
+function getMarkerScreenStyle(marker: PickedMarker) {
+  if (!camera || !containerRef.value) return { display: 'none' }
+
+  const vector = new THREE.Vector3(marker.x, marker.y, marker.z)
+  vector.project(camera)
+
+  const rect = containerRef.value.getBoundingClientRect()
+  const x = (vector.x * 0.5 + 0.5) * rect.width
+  const y = (-vector.y * 0.5 + 0.5) * rect.height
+
+  return {
+    left: `${x}px`,
+    top: `${y}px`
+  }
+}
+
+function removeMarker(index: number) {
+  pickedMarkers.value.splice(index, 1)
+}
+
+function copyMarkerCoord(marker: PickedMarker) {
+  copyCoordToClipboard(marker.x, marker.z)
+}
+
+async function copyCoordToClipboard(x: number, y: number) {
+  const text = `X: ${x.toFixed(0)}, Y: ${y.toFixed(0)}`
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success(`已复制: ${text}`)
+  } catch {
+    ElMessage.error('复制失败')
+  }
+}
+
+async function copyAllMarkers() {
+  const text = pickedMarkers.value
+    .map((m, i) => `${i + 1}. X: ${m.x.toFixed(0)}, Y: ${m.z.toFixed(0)}`)
+    .join('\n')
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success(`已复制 ${pickedMarkers.value.length} 个坐标`)
+  } catch {
+    ElMessage.error('复制失败')
+  }
+}
+
+function renderGizmo(): void {
+  if (!gizmoCanvasRef.value || !camera) return
+  const ctx = gizmoCanvasRef.value.getContext('2d')
+  if (!ctx) return
+
+  const w = 100, h = 100
+  const cx = w / 2, cy = h / 2
+  const len = 30
+
+  ctx.clearRect(0, 0, w, h)
+
+  // 获取相机方向矩阵
+  const mat = new THREE.Matrix4()
+  mat.extractRotation(camera.matrixWorldInverse)
+
+  // 三个轴方向
+  const axes = [
+    { dir: new THREE.Vector3(1, 0, 0), color: '#ff4444', label: 'X' },
+    { dir: new THREE.Vector3(0, 1, 0), color: '#44ff44', label: 'Y' },
+    { dir: new THREE.Vector3(0, 0, 1), color: '#4488ff', label: 'Z' }
+  ]
+
+  // 按深度排序（先画远的）
+  const projected = axes.map(axis => {
+    const v = axis.dir.clone().applyMatrix4(mat)
+    return { ...axis, x: v.x * len, y: -v.y * len, depth: v.z }
+  }).sort((a, b) => a.depth - b.depth)
+
+  for (const axis of projected) {
+    // 画轴线
+    ctx.beginPath()
+    ctx.moveTo(cx, cy)
+    ctx.lineTo(cx + axis.x, cy + axis.y)
+    ctx.strokeStyle = axis.color
+    ctx.lineWidth = 2
+    ctx.stroke()
+
+    // 画箭头圆点
+    ctx.beginPath()
+    ctx.arc(cx + axis.x, cy + axis.y, 4, 0, Math.PI * 2)
+    ctx.fillStyle = axis.color
+    ctx.fill()
+
+    // 画标签
+    ctx.font = 'bold 11px monospace'
+    ctx.fillStyle = axis.color
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(axis.label, cx + axis.x * 1.25, cy + axis.y * 1.25)
+  }
+
+  // 更新相机高度
+  cameraHeight.value = camera.position.y
 }
 
 function startRenderLoop(): void {
@@ -457,6 +758,7 @@ function startRenderLoop(): void {
     if (renderer && scene && camera) {
       renderer.render(scene, camera)
       labelRenderer?.render(scene, camera)
+      renderGizmo()
     }
   }
   animate()
@@ -492,6 +794,8 @@ function cleanup(): void {
   for (const instance of aircraftInstances.values()) disposeObject(instance)
   aircraftInstances.clear()
   if (groundMesh) { disposeObject(groundMesh); groundMesh = null }
+  if (gridFloor) { disposeObject(gridFloor); gridFloor = null }
+  gridHelper = null
   if (aircraftModel) { disposeObject(aircraftModel); aircraftModel = null }
   controls?.dispose(); controls = null
   raycaster = null
@@ -514,6 +818,10 @@ function cleanup(): void {
   overflow: hidden;
   border-radius: 4px;
   background: var(--canvas-bg, #1a1a2e);
+
+  &.picking-mode {
+    cursor: crosshair;
+  }
 
   canvas { display: block; width: 100%; height: 100%; }
 
@@ -559,6 +867,34 @@ function cleanup(): void {
     span { font-size: 14px; color: #fff; }
   }
 
+  .scene-gizmo {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    z-index: 10;
+
+    canvas {
+      width: 100px;
+      height: 100px;
+      background: rgba(0, 0, 0, 0.4);
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .camera-height {
+      margin-top: 4px;
+      font-size: 11px;
+      font-family: monospace;
+      color: rgba(255, 255, 255, 0.7);
+      background: rgba(0, 0, 0, 0.5);
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+  }
+
   .zoom-controls {
     position: absolute;
     bottom: 64px;
@@ -585,29 +921,68 @@ function cleanup(): void {
     :deep(.el-button) {
       color: var(--text-color-secondary);
       &:hover { color: var(--text-color); }
+      &.is-active { color: var(--el-color-primary); }
+    }
+    :deep(.el-divider--vertical) {
+      margin: 0 4px;
+      height: 16px;
     }
   }
 
-  .pick-tool {
+  .marker-pin {
     position: absolute;
-    bottom: 120px;
-    right: 24px;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 8px;
-    z-index: 10;
+    transform: translate(-50%, -100%);
+    cursor: pointer;
+    z-index: 20;
+    transition: transform 0.1s ease;
 
-    .coord-display {
-      background: var(--glass-bg);
-      backdrop-filter: blur(10px);
-      padding: 4px 12px;
-      border-radius: 4px;
-      border: 1px solid var(--border-color);
-      font-size: 12px;
-      font-family: monospace;
-      color: var(--text-color);
+    &:hover {
+      transform: translate(-50%, -100%) scale(1.1);
     }
+
+    .pin-icon {
+      font-size: 28px;
+      color: var(--el-color-danger);
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+    }
+
+    .marker-delete {
+      position: absolute;
+      top: -4px;
+      right: -10px;
+      width: 16px;
+      height: 16px;
+      background: var(--el-color-danger);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+
+      .el-icon {
+        font-size: 10px;
+        color: #fff;
+      }
+    }
+
+    &:hover .marker-delete {
+      opacity: 1;
+    }
+  }
+
+  .mouse-coord-follow {
+    position: absolute;
+    pointer-events: none;
+    background: rgba(0, 0, 0, 0.75);
+    color: #fff;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-family: monospace;
+    white-space: nowrap;
+    z-index: 100;
   }
 }
 </style>
