@@ -102,6 +102,10 @@ const aircraftLabels = new Map<string, CSS2DObject>()
 const isPickingMode = ref(false)
 const pickedCoord = ref<{ x: number; y: number; z: number } | null>(null)
 
+// 实际画布尺寸（优先使用背景图片原始尺寸）
+const actualCanvasWidth = ref(props.width)
+const actualCanvasHeight = ref(props.height)
+
 const ZOOM_FACTOR = 1.5
 const MIN_ZOOM = 0.05
 const MAX_ZOOM = 10
@@ -163,13 +167,12 @@ function initScene(): void {
   const ambientLight = new THREE.AmbientLight(0xffffff, 0.8)
   scene.add(ambientLight)
   const directionalLight = new THREE.DirectionalLight(0xffffff, 1.0)
-  directionalLight.position.set(props.width / 2, 800, props.height / 2 - 200)
+  directionalLight.position.set(actualCanvasWidth.value / 2, 800, actualCanvasHeight.value / 2 - 200)
   directionalLight.castShadow = true
-  // 配置阴影相机范围（覆盖整个场景）
-  directionalLight.shadow.camera.left = -props.width
-  directionalLight.shadow.camera.right = props.width
-  directionalLight.shadow.camera.top = props.height
-  directionalLight.shadow.camera.bottom = -props.height
+  directionalLight.shadow.camera.left = -actualCanvasWidth.value
+  directionalLight.shadow.camera.right = actualCanvasWidth.value
+  directionalLight.shadow.camera.top = actualCanvasHeight.value
+  directionalLight.shadow.camera.bottom = -actualCanvasHeight.value
   directionalLight.shadow.camera.near = 1
   directionalLight.shadow.camera.far = 2000
   directionalLight.shadow.mapSize.width = 2048
@@ -214,26 +217,22 @@ function createSkyBox(): void {
 function createCamera(width: number, height: number): void {
   const aspect = width / height
 
-  // 只使用透视相机
-  camera = new THREE.PerspectiveCamera(60, aspect, 1, 5000)
-  camera.position.set(props.width / 2, 500, props.height / 2)
+  camera = new THREE.PerspectiveCamera(60, aspect, 1, 10000)
+  camera.position.set(actualCanvasWidth.value / 2, 500, actualCanvasHeight.value / 2)
 
   if (renderer && camera) {
     controls?.dispose()
     controls = new OrbitControls(camera, renderer.domElement)
     controls.enableDamping = true
     controls.dampingFactor = 0.05
-    controls.target.set(props.width / 2, 0, props.height / 2)
-    // 配置鼠标按键: 左键平移, 中键缩放, 右键旋转
+    controls.target.set(actualCanvasWidth.value / 2, 0, actualCanvasHeight.value / 2)
     controls.mouseButtons = {
       LEFT: THREE.MOUSE.PAN,
       MIDDLE: THREE.MOUSE.DOLLY,
       RIGHT: THREE.MOUSE.ROTATE
     }
-    // 限制垂直旋转角度，防止翻转 (0 = 正上方, PI = 正下方)
     controls.minPolarAngle = 0.1
     controls.maxPolarAngle = Math.PI / 2
-    // 禁用内置滚轮缩放，使用自定义的 handleWheel
     controls.enableZoom = false
     controls.update()
   }
@@ -241,7 +240,7 @@ function createCamera(width: number, height: number): void {
 
 function createGroundPlane(): void {
   if (!scene) return
-  const groundGeometry = new THREE.PlaneGeometry(props.width, props.height)
+  const groundGeometry = new THREE.PlaneGeometry(actualCanvasWidth.value, actualCanvasHeight.value)
   const groundMaterial = new THREE.MeshStandardMaterial({
     color: 0x2a2a2a,
     side: THREE.DoubleSide,
@@ -250,8 +249,8 @@ function createGroundPlane(): void {
   })
   groundMesh = new THREE.Mesh(groundGeometry, groundMaterial)
   groundMesh.rotation.x = -Math.PI / 2
-  groundMesh.position.set(props.width / 2, 0, props.height / 2)
-  groundMesh.receiveShadow = true  // 接收阴影
+  groundMesh.position.set(actualCanvasWidth.value / 2, 0, actualCanvasHeight.value / 2)
+  groundMesh.receiveShadow = true
   groundMesh.renderOrder = -1
   scene.add(groundMesh)
 }
@@ -347,17 +346,54 @@ function updateAircraftPositions(entities: Entity[]): void {
 }
 
 function updateGroundTexture(imagePath: string): void {
-  if (!groundMesh) return
+  if (!groundMesh || !scene) return
   const textureLoader = new THREE.TextureLoader()
   textureLoader.load(imagePath, (texture) => {
-    if (groundMesh!.material instanceof THREE.Material) groundMesh!.material.dispose()
-    groundMesh!.material = new THREE.MeshStandardMaterial({
+    // 获取图片原始尺寸
+    const imgWidth = texture.image.width
+    const imgHeight = texture.image.height
+
+    // 更新实际画布尺寸
+    actualCanvasWidth.value = imgWidth
+    actualCanvasHeight.value = imgHeight
+
+    // 移除旧地面
+    scene!.remove(groundMesh!)
+    disposeObject(groundMesh!)
+
+    // 创建新地面（使用图片原始尺寸）
+    const groundGeometry = new THREE.PlaneGeometry(imgWidth, imgHeight)
+    const groundMaterial = new THREE.MeshStandardMaterial({
       map: texture,
       side: THREE.DoubleSide,
       roughness: 0.8,
       metalness: 0.2
     })
-    groundMesh!.receiveShadow = true
+    groundMesh = new THREE.Mesh(groundGeometry, groundMaterial)
+    groundMesh.rotation.x = -Math.PI / 2
+    groundMesh.position.set(imgWidth / 2, 0, imgHeight / 2)
+    groundMesh.receiveShadow = true
+    groundMesh.renderOrder = -1
+    scene!.add(groundMesh)
+
+    // 更新相机位置和target
+    if (camera && controls) {
+      camera.position.set(imgWidth / 2, 500, imgHeight / 2)
+      controls.target.set(imgWidth / 2, 0, imgHeight / 2)
+      controls.update()
+    }
+
+    // 更新方向光位置和阴影范围
+    scene!.traverse((child) => {
+      if (child instanceof THREE.DirectionalLight) {
+        child.position.set(imgWidth / 2, 800, imgHeight / 2 - 200)
+        child.shadow.camera.left = -imgWidth
+        child.shadow.camera.right = imgWidth
+        child.shadow.camera.top = imgHeight
+        child.shadow.camera.bottom = -imgHeight
+        child.shadow.camera.updateProjectionMatrix()
+      }
+    })
   })
 }
 
