@@ -168,45 +168,35 @@ function formatDate(dateStr: string): string {
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 12px;
-  background: var(--el-bg-color);
+  padding: 0;
+  background: transparent;
 
   .search-input {
     flex-shrink: 0;
-    margin-bottom: 12px;
+    margin-bottom: 8px;
   }
 
   .list-container {
     flex: 1;
     overflow-y: auto;
-    
-    &::-webkit-scrollbar {
-      width: 6px;
-    }
-    
-    &::-webkit-scrollbar-thumb {
-      background: var(--el-border-color);
-      border-radius: 3px;
-    }
   }
 
   .list-item {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 14px 12px;
-    border-radius: 8px;
+    padding: 10px 12px;
+    border-radius: 6px;
     cursor: pointer;
     transition: all 0.2s ease;
-    border: 1px solid transparent;
+    border: none;
 
     &:hover {
-      background: var(--el-fill-color-light);
-      border-color: var(--el-border-color-light);
+      background: var(--hover-bg, rgba(23, 112, 229, 0.1));
     }
 
     &:not(:last-child) {
-      margin-bottom: 8px;
+      margin-bottom: 2px;
     }
 
     .item-info {
@@ -215,9 +205,9 @@ function formatDate(dateStr: string): string {
 
       .item-name {
         font-weight: 500;
-        font-size: 14px;
-        color: var(--el-text-color-primary);
-        margin-bottom: 6px;
+        font-size: 13px;
+        color: var(--text-color, var(--el-text-color-primary));
+        margin-bottom: 4px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -226,9 +216,9 @@ function formatDate(dateStr: string): string {
       .item-meta {
         display: flex;
         flex-wrap: wrap;
-        gap: 12px;
+        gap: 10px;
         font-size: 12px;
-        color: var(--el-text-color-secondary);
+        color: var(--text-color-secondary, var(--el-text-color-secondary));
 
         .meta-tag {
           display: flex;
@@ -286,8 +276,8 @@ function formatDate(dateStr: string): string {
   .loading-more,
   .no-more {
     text-align: center;
-    padding: 16px;
-    color: var(--el-text-color-secondary);
+    padding: 12px;
+    color: var(--text-color-secondary, var(--el-text-color-secondary));
     font-size: 12px;
 
     .el-icon {

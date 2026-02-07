@@ -89,14 +89,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, shallowRef } from 'vue'
+import { ref } from 'vue'
 import { Plus, Folder, MoreFilled, FolderOpened, Box, Files } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useModelStore } from '@/stores/model'
 import type { ModelCategory } from '@/types'
 
 const store = useModelStore()
-const treeRef = ref()
 const dialogVisible = ref(false)
 const editingCategory = ref<ModelCategory | null>(null)
 const parentId = ref<string | null>(null)
@@ -205,7 +204,7 @@ async function handleDrop() {
   display: flex;
   flex-direction: column;
   border-right: 1px solid var(--border-color);
-  background: var(--bg-color);
+  background: var(--panel-bg-color, transparent);
 }
 
 .tree-header {

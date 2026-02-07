@@ -44,7 +44,7 @@ const {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--bg-color);
+  background: var(--app-bg-color, transparent);
 }
 
 .view-header {
