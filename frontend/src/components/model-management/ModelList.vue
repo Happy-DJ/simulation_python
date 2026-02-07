@@ -1,117 +1,135 @@
 <template>
   <div class="model-list">
-    <div class="list-header">
-      <div class="header-left">
-        <el-input
-          v-model="searchText"
-          placeholder="搜索模型..."
-          :prefix-icon="Search"
-          clearable
-          class="search-input"
-        />
-      </div>
-      <div class="header-right">
-        <el-radio-group v-model="viewMode" size="small">
-          <el-radio-button value="card">
-            <el-icon><Grid /></el-icon>
-          </el-radio-button>
-          <el-radio-button value="list">
-            <el-icon><List /></el-icon>
-          </el-radio-button>
-        </el-radio-group>
-        <el-button type="primary" @click="$emit('upload')">
-          <el-icon><Upload /></el-icon>
-          <span>上传模型</span>
-        </el-button>
-      </div>
+    <div class="list-toolbar">
+      <el-input
+        v-model="searchText"
+        placeholder="搜索模型名称/编码..."
+        :prefix-icon="Search"
+        clearable
+        class="search-input"
+      />
+      <div class="spacer"></div>
+      <el-radio-group v-model="viewMode" size="small" class="view-toggle">
+        <el-radio-button value="card">
+          <el-icon><Grid /></el-icon>
+        </el-radio-button>
+        <el-radio-button value="list">
+          <el-icon><List /></el-icon>
+        </el-radio-button>
+      </el-radio-group>
+      <el-button type="primary" :icon="Upload" @click="$emit('upload')" class="ml-4">
+        上传模型
+      </el-button>
     </div>
 
-    <div class="list-body">
+    <!-- Card View -->
+    <div v-if="viewMode === 'card'" class="card-view-container">
       <!-- Loading -->
-      <div v-if="store.loading" class="loading-state">
-        <el-skeleton :rows="4" animated />
-      </div>
-
-      <!-- Empty -->
-      <el-empty v-else-if="displayModels.length === 0" description="暂无模型" />
-
-      <!-- Card View -->
-      <div v-else-if="viewMode === 'card'" class="card-grid">
-        <div
-          v-for="model in displayModels"
-          :key="model.id"
-          class="model-card"
-          @click="$emit('preview', model)"
-        >
-          <div class="card-thumbnail">
-            <img
-              v-if="model.thumbnailPath"
-              :src="model.thumbnailPath"
-              :alt="model.name"
-            />
-            <div v-else class="no-thumbnail">
-              <el-icon :size="40"><Box /></el-icon>
-            </div>
-            <div class="card-format">{{ model.fileFormat.toUpperCase() }}</div>
-          </div>
-          <div class="card-info">
-            <div class="card-name" :title="model.name">{{ model.name }}</div>
-            <div class="card-meta">
-              <span>{{ formatFileSize(model.fileSize) }}</span>
-            </div>
-          </div>
-          <div class="card-actions" @click.stop>
-            <el-dropdown trigger="click" @command="(cmd: string) => handleCommand(cmd, model)">
-              <el-icon class="more-btn"><MoreFilled /></el-icon>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="preview">预览</el-dropdown-item>
-                  <el-dropdown-item command="edit">编辑</el-dropdown-item>
-                  <el-dropdown-item command="delete" divided>
-                    <span style="color: var(--el-color-danger)">删除</span>
-                  </el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-          </div>
+      <div v-if="store.loading" class="model-grid">
+        <div v-for="i in 6" :key="i" class="model-card skeleton-card">
+          <el-skeleton animated :throttle="200">
+            <template #template>
+              <div class="card-thumbnail">
+                <el-skeleton-item variant="rect" style="width: 100%; height: 100%" />
+              </div>
+              <div class="card-info">
+                <el-skeleton-item variant="text" style="width: 60%; height: 16px" />
+                <el-skeleton-item variant="text" style="width: 40%; height: 12px; margin-top: 6px" />
+              </div>
+            </template>
+          </el-skeleton>
         </div>
       </div>
 
-      <!-- List View -->
-      <el-table v-else :data="displayModels" class="model-table" @row-click="(row: Model3DItem) => $emit('preview', row)">
-        <el-table-column label="缩略图" width="80">
-          <template #default="{ row }">
-            <div class="table-thumb">
-              <img v-if="row.thumbnailPath" :src="row.thumbnailPath" />
-              <el-icon v-else :size="24"><Box /></el-icon>
+      <template v-else>
+        <!-- Empty -->
+        <div v-if="displayModels.length === 0" class="empty-state">
+          暂无模型
+        </div>
+
+        <div v-else class="model-grid">
+          <div
+            v-for="model in displayModels"
+            :key="model.id"
+            class="model-card"
+            @click="$emit('preview', model)"
+          >
+            <div class="card-thumbnail">
+              <img
+                v-if="model.thumbnailPath"
+                :src="model.thumbnailPath"
+                :alt="model.name"
+              />
+              <div v-else class="no-thumbnail">
+                <el-icon :size="40"><Box /></el-icon>
+              </div>
+              <div class="card-format">{{ model.fileFormat.toUpperCase() }}</div>
             </div>
-          </template>
-        </el-table-column>
-        <el-table-column prop="name" label="名称" min-width="150" />
-        <el-table-column prop="code" label="编码" width="120" />
-        <el-table-column label="格式" width="80">
-          <template #default="{ row }">
-            <el-tag size="small" type="info">{{ row.fileFormat.toUpperCase() }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="大小" width="100">
-          <template #default="{ row }">{{ formatFileSize(row.fileSize) }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="80">
-          <template #default="{ row }">
-            <el-tag :type="row.status === 'enabled' ? 'success' : 'info'" size="small">
-              {{ row.status === 'enabled' ? '启用' : '禁用' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="120" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click.stop="$emit('preview', row)">预览</el-button>
-            <el-button link type="danger" @click.stop="handleDelete(row)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+            <div class="card-info">
+              <div class="card-name" :title="model.name">{{ model.name }}</div>
+              <div class="card-meta">
+                <span>{{ formatFileSize(model.fileSize) }}</span>
+                <el-tag v-if="model.status === 'enabled'" size="small" type="success" effect="plain">启用</el-tag>
+                <el-tag v-else size="small" type="info" effect="plain">禁用</el-tag>
+              </div>
+            </div>
+            <div class="card-footer" @click.stop>
+              <el-button link size="small" type="primary" @click="$emit('preview', model)">预览</el-button>
+              <el-button link size="small" type="danger" @click="handleDelete(model)">删除</el-button>
+            </div>
+          </div>
+        </div>
+      </template>
     </div>
+
+    <!-- List View -->
+    <div v-if="viewMode !== 'card' && store.loading" class="table-skeleton">
+      <el-skeleton :rows="4" animated />
+    </div>
+    <el-table
+      v-else-if="viewMode !== 'card'"
+      :data="displayModels"
+      class="cyber-table"
+      row-key="id"
+      stripe
+      @row-click="(row: Model3DItem) => $emit('preview', row)"
+    >
+      <el-table-column label="缩略图" width="80" align="center">
+        <template #default="{ row }">
+          <div class="table-thumb">
+            <img v-if="row.thumbnailPath" :src="row.thumbnailPath" />
+            <el-icon v-else :size="24"><Box /></el-icon>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column prop="name" label="名称" min-width="150" sortable>
+        <template #default="{ row }">
+          <span class="name-text">{{ row.name }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="code" label="编码" width="120" />
+      <el-table-column label="格式" width="80" align="center">
+        <template #default="{ row }">
+          <el-tag size="small" type="info">{{ row.fileFormat.toUpperCase() }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="大小" width="100">
+        <template #default="{ row }">{{ formatFileSize(row.fileSize) }}</template>
+      </el-table-column>
+      <el-table-column label="状态" width="80" align="center">
+        <template #default="{ row }">
+          <el-tag :type="row.status === 'enabled' ? 'success' : 'info'" size="small">
+            {{ row.status === 'enabled' ? '启用' : '禁用' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="120" align="right" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" @click.stop="$emit('preview', row)">预览</el-button>
+          <el-button link type="danger" @click.stop="handleDelete(row)">删除</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
   </div>
 </template>
 
@@ -148,14 +166,6 @@ function formatFileSize(bytes: number): string {
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
 }
 
-function handleCommand(cmd: string, model: Model3DItem) {
-  if (cmd === 'preview') {
-    // handled by emit
-  } else if (cmd === 'delete') {
-    handleDelete(model)
-  }
-}
-
 async function handleDelete(model: Model3DItem) {
   try {
     await ElMessageBox.confirm(`确定删除模型「${model.name}」？`, '提示', { type: 'warning' })
@@ -168,147 +178,211 @@ async function handleDelete(model: Model3DItem) {
 
 <style scoped lang="scss">
 .model-list {
+  padding: 16px;
   height: 100%;
   display: flex;
   flex-direction: column;
-}
+  background: var(--el-bg-color);
 
-.list-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--border-color);
+  .list-toolbar {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 16px;
+    align-items: center;
 
-  .header-left {
     .search-input {
-      width: 260px;
+      width: 240px;
+    }
+
+    .spacer {
+      flex: 1;
+    }
+
+    .ml-4 {
+      margin-left: 16px;
     }
   }
 
-  .header-right {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-}
-
-.list-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 16px 20px;
-}
-
-.loading-state {
-  padding: 20px;
-}
-
-.card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 16px;
-}
-
-.model-card {
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  overflow: hidden;
-  cursor: pointer;
-  transition: all 0.2s;
-  background: var(--card-bg, var(--bg-color));
-  position: relative;
-
-  &:hover {
-    border-color: var(--primary-color);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-
-    .card-actions {
-      opacity: 1;
-    }
+  // Card View
+  .card-view-container {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
   }
 
-  .card-thumbnail {
-    height: 160px;
-    background: var(--fill-color, #1a1a2e);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
+  .model-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 20px;
+  }
+
+  .model-card {
+    background: var(--el-bg-color-overlay);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 12px;
     overflow: hidden;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    box-shadow: 0 4px 12px var(--shadow-color, rgba(0, 0, 0, 0.08));
 
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
+    &:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 8px 24px var(--shadow-color, rgba(0, 0, 0, 0.12)), var(--cyber-glow, none);
+      border-color: var(--primary-color);
     }
 
-    .no-thumbnail {
-      color: var(--text-color-secondary);
-      opacity: 0.5;
-    }
-
-    .card-format {
-      position: absolute;
-      top: 8px;
-      right: 8px;
-      background: rgba(0, 0, 0, 0.6);
-      color: #fff;
-      font-size: 11px;
-      padding: 2px 6px;
-      border-radius: 4px;
-    }
-  }
-
-  .card-info {
-    padding: 10px 12px;
-
-    .card-name {
-      font-size: 14px;
-      font-weight: 500;
-      color: var(--text-color);
+    .card-thumbnail {
+      height: 160px;
+      background: var(--el-fill-color-lighter);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
       overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+
+      img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .no-thumbnail {
+        color: var(--el-text-color-secondary);
+        opacity: 0.5;
+      }
+
+      .card-format {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        background: rgba(0, 0, 0, 0.6);
+        color: #fff;
+        font-size: 11px;
+        padding: 2px 6px;
+        border-radius: 4px;
+      }
     }
 
-    .card-meta {
-      font-size: 12px;
-      color: var(--text-color-secondary);
-      margin-top: 4px;
+    .card-info {
+      padding: 12px 16px 8px;
+
+      .card-name {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--text-color);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .card-meta {
+        font-size: 12px;
+        color: var(--text-color-secondary);
+        margin-top: 6px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+    }
+
+    .card-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      border-top: 1px solid var(--el-border-color-lighter);
+      padding: 8px 16px;
+      margin-top: auto;
     }
   }
 
-  .card-actions {
-    position: absolute;
-    top: 8px;
-    left: 8px;
-    opacity: 0;
-    transition: opacity 0.2s;
-
-    .more-btn {
-      background: rgba(0, 0, 0, 0.6);
-      color: #fff;
-      padding: 4px;
-      border-radius: 4px;
-      cursor: pointer;
-    }
+  .empty-state {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 200px;
+    color: var(--text-color-secondary);
   }
-}
 
-.table-thumb {
-  width: 48px;
-  height: 48px;
-  border-radius: 4px;
-  overflow: hidden;
-  background: var(--fill-color, #1a1a2e);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  // Table skeleton
+  .table-skeleton {
+    flex: 1;
+    padding: 20px;
+  }
 
-  img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
+  // Table Styles
+  .cyber-table {
+    flex: 1;
+    background: transparent;
+
+    --el-table-header-bg-color: var(--card-bg);
+    --el-table-tr-bg-color: transparent;
+    --el-table-border-color: var(--el-border-color-lighter);
+    --el-table-row-hover-bg-color: var(--hover-bg);
+
+    :deep(.el-table__header-wrapper) {
+      th {
+        background: var(--card-bg) !important;
+        color: var(--text-color) !important;
+        font-weight: 600;
+        border-bottom: 1px solid var(--el-border-color-lighter) !important;
+      }
+    }
+
+    :deep(.el-table__body-wrapper) {
+      .el-table__row {
+        background: transparent;
+
+        td {
+          background: transparent !important;
+          color: var(--text-color) !important;
+          border-bottom: 1px solid var(--border-color);
+        }
+
+        &.el-table__row--striped td {
+          background: var(--el-fill-color-lighter) !important;
+        }
+
+        &:hover td {
+          background: var(--hover-bg) !important;
+        }
+
+        &.el-table__row--striped:hover td {
+          background: var(--active-bg) !important;
+        }
+      }
+    }
+
+    color: var(--text-color);
+    :deep(th), :deep(td) {
+      color: var(--text-color) !important;
+    }
+
+    .table-thumb {
+      width: 48px;
+      height: 48px;
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--el-fill-color-lighter);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto;
+      box-shadow: 0 2px 6px var(--shadow-color, rgba(0, 0, 0, 0.08));
+
+      img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+    }
+
+    .name-text {
+      font-weight: 600;
+      color: var(--text-color);
+    }
   }
 }
 </style>

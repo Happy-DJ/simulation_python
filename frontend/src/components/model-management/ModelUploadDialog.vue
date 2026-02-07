@@ -9,14 +9,16 @@
   >
     <el-form :model="form" label-width="80px">
       <el-form-item label="模型文件" required>
+        <!-- 未上传：显示拖拽上传组件 -->
         <el-upload
+          v-if="!selectedFile"
           ref="uploadRef"
           drag
           :auto-upload="false"
           :limit="1"
           accept=".glb,.gltf"
           :on-change="handleFileChange"
-          :on-remove="handleFileRemove"
+          :show-file-list="false"
         >
           <el-icon :size="40"><Upload /></el-icon>
           <div class="el-upload__text">拖拽文件到此处，或<em>点击上传</em></div>
@@ -24,6 +26,33 @@
             <div class="el-upload__tip">支持 GLB/GLTF 格式，最大 100MB</div>
           </template>
         </el-upload>
+
+        <!-- 已上传：显示预览图或失败提示 -->
+        <div v-else class="file-preview-card">
+          <div v-if="thumbnailUrl" class="preview-image-wrapper">
+            <img :src="thumbnailUrl" class="thumbnail-preview" />
+          </div>
+          <div v-else-if="thumbnailFailed" class="preview-failed">
+            <el-icon :size="32" color="var(--el-color-warning)"><WarningFilled /></el-icon>
+            <span class="preview-failed-text">预览图生成失败</span>
+          </div>
+          <div v-else class="preview-loading">
+            <el-icon :size="24" class="is-loading"><Loading /></el-icon>
+            <span>生成预览中...</span>
+          </div>
+          <div class="file-info">
+            <span class="file-name" :title="selectedFile.name">{{ selectedFile.name }}</span>
+            <span class="file-size">{{ formatFileSize(selectedFile.size) }}</span>
+          </div>
+          <el-button
+            class="remove-btn"
+            type="danger"
+            :icon="Delete"
+            circle
+            size="small"
+            @click="handleFileRemove"
+          />
+        </div>
       </el-form-item>
       <el-form-item label="名称" required>
         <el-input v-model="form.name" placeholder="请输入模型名称" />
@@ -37,15 +66,12 @@
       <el-form-item label="分类">
         <el-tree-select
           v-model="form.categoryId"
-          :data="store.categoryTree"
-          :props="{ label: 'name', value: 'id', children: 'children' }"
+          :data="selectableCategories"
+          :props="{ label: 'name', value: 'id', children: 'children', disabled: 'disabled' }"
           placeholder="选择分类"
           clearable
           check-strictly
         />
-      </el-form-item>
-      <el-form-item v-if="thumbnailUrl" label="预览图">
-        <img :src="thumbnailUrl" class="thumbnail-preview" />
       </el-form-item>
     </el-form>
     <template #footer>
@@ -58,12 +84,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
-import { Upload } from '@element-plus/icons-vue'
+import { ref, computed } from 'vue'
+import { Upload, Delete, WarningFilled, Loading } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import type { UploadFile } from 'element-plus'
 import { useModelStore } from '@/stores/model'
 import { generateThumbnail } from '@/views/model-management/composables/useModelThumbnail'
+import type { ModelCategory } from '@/types'
 
 defineProps<{ visible: boolean }>()
 const emit = defineEmits<{
@@ -75,6 +102,7 @@ const store = useModelStore()
 const uploadRef = ref()
 const submitting = ref(false)
 const thumbnailUrl = ref('')
+const thumbnailFailed = ref(false)
 const selectedFile = ref<File | null>(null)
 const thumbnailBlob = ref<Blob | null>(null)
 
@@ -85,9 +113,29 @@ const form = ref({
   categoryId: null as string | null,
 })
 
+// 有子分类的节点禁止选中，只允许选择叶子分类
+const selectableCategories = computed(() => {
+  const markDisabled = (nodes: ModelCategory[]): ModelCategory[] => {
+    return nodes.map(node => ({
+      ...node,
+      disabled: !!(node.children && node.children.length > 0),
+      children: node.children ? markDisabled(node.children) : [],
+    }))
+  }
+  return markDisabled(store.categoryTree)
+})
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return bytes + ' B'
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
+}
+
 function handleFileChange(file: UploadFile) {
   if (!file.raw) return
   selectedFile.value = file.raw
+  thumbnailFailed.value = false
+  thumbnailUrl.value = ''
 
   // Auto-fill name from filename
   if (!form.value.name) {
@@ -107,6 +155,7 @@ function handleFileChange(file: UploadFile) {
     .catch(() => {
       thumbnailBlob.value = null
       thumbnailUrl.value = ''
+      thumbnailFailed.value = true
     })
     .finally(() => URL.revokeObjectURL(url))
 }
@@ -115,6 +164,7 @@ function handleFileRemove() {
   selectedFile.value = null
   thumbnailBlob.value = null
   thumbnailUrl.value = ''
+  thumbnailFailed.value = false
 }
 
 async function handleSubmit() {
@@ -159,16 +209,95 @@ function resetForm() {
   selectedFile.value = null
   thumbnailBlob.value = null
   thumbnailUrl.value = ''
+  thumbnailFailed.value = false
   uploadRef.value?.clearFiles()
 }
 </script>
 
 <style scoped lang="scss">
+.file-preview-card {
+  width: 100%;
+  border: 1px solid var(--el-border-color);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  position: relative;
+  background: var(--el-fill-color-lighter);
+}
+
+.preview-image-wrapper {
+  flex-shrink: 0;
+}
+
 .thumbnail-preview {
-  width: 200px;
-  height: 150px;
+  width: 120px;
+  height: 90px;
   object-fit: cover;
   border-radius: 6px;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--el-border-color-lighter);
+}
+
+.preview-failed {
+  width: 120px;
+  height: 90px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 6px;
+  border: 1px dashed var(--el-color-warning);
+  background: var(--el-color-warning-light-9);
+  flex-shrink: 0;
+}
+
+.preview-failed-text {
+  font-size: 11px;
+  color: var(--el-color-warning);
+}
+
+.preview-loading {
+  width: 120px;
+  height: 90px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 6px;
+  border: 1px solid var(--el-border-color-lighter);
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.file-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.file-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--el-text-color-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-size {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.remove-btn {
+  position: absolute;
+  top: -8px;
+  right: -8px;
 }
 </style>

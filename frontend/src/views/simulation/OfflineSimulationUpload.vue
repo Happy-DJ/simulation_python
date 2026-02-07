@@ -48,15 +48,15 @@
       </el-form-item>
 
       <el-form-item label="轨迹文件" prop="trajectory" required>
+        <!-- 未上传：显示拖拽上传组件 -->
         <el-upload
-          ref="trajectoryUploadRef"
+          v-if="!trajectoryFile"
           :auto-upload="false"
           :limit="1"
           accept=".json"
           drag
           :on-change="handleTrajectoryChange"
-          :on-remove="handleTrajectoryRemove"
-          :file-list="trajectoryFileList"
+          :show-file-list="false"
         >
           <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
           <div class="el-upload__text">
@@ -66,18 +66,37 @@
             <div class="upload-tip">仅支持 .json 格式的轨迹数据文件</div>
           </template>
         </el-upload>
+
+        <!-- 已上传：显示轨迹文件卡片 -->
+        <div v-else class="file-preview-card trajectory-card">
+          <div class="trajectory-icon">
+            <el-icon :size="36" color="var(--el-color-primary)"><Location /></el-icon>
+          </div>
+          <div class="file-info">
+            <span class="file-name" :title="trajectoryFile.name">{{ trajectoryFile.name }}</span>
+            <span class="file-size">{{ formatFileSize(trajectoryFile.size) }}</span>
+          </div>
+          <el-button
+            class="remove-btn"
+            type="danger"
+            :icon="Delete"
+            circle
+            size="small"
+            @click="handleTrajectoryRemove"
+          />
+        </div>
       </el-form-item>
 
       <el-form-item label="背景图">
+        <!-- 未上传：显示拖拽上传组件 -->
         <el-upload
-          ref="backgroundUploadRef"
+          v-if="!backgroundFile"
           :auto-upload="false"
           :limit="1"
           accept="image/*"
           drag
           :on-change="handleBackgroundChange"
-          :on-remove="handleBackgroundRemove"
-          :file-list="backgroundFileList"
+          :show-file-list="false"
         >
           <el-icon class="el-icon--upload"><Picture /></el-icon>
           <div class="el-upload__text">
@@ -87,6 +106,23 @@
             <div class="upload-tip">可选，支持 JPG/PNG 格式</div>
           </template>
         </el-upload>
+
+        <!-- 已上传：显示图片预览 -->
+        <div v-else class="file-preview-card background-card">
+          <img :src="backgroundPreviewUrl" class="background-preview" />
+          <div class="file-info">
+            <span class="file-name" :title="backgroundFile.name">{{ backgroundFile.name }}</span>
+            <span class="file-size">{{ formatFileSize(backgroundFile.size) }}</span>
+          </div>
+          <el-button
+            class="remove-btn"
+            type="danger"
+            :icon="Delete"
+            circle
+            size="small"
+            @click="handleBackgroundRemove"
+          />
+        </div>
       </el-form-item>
     </el-form>
 
@@ -103,8 +139,8 @@
 import { ref, computed, watch } from 'vue'
 import { useOfflineSimulationStore } from '@/stores/offlineSimulation'
 import { ElMessage } from 'element-plus'
-import { Picture, UploadFilled } from '@element-plus/icons-vue'
-import type { UploadFile, UploadUserFile } from 'element-plus'
+import { Picture, UploadFilled, Delete, Location } from '@element-plus/icons-vue'
+import type { UploadFile } from 'element-plus'
 
 const props = defineProps<{
   modelValue: boolean
@@ -145,43 +181,65 @@ const form = ref({
 
 const trajectoryFile = ref<File | null>(null)
 const backgroundFile = ref<File | null>(null)
-const trajectoryFileList = ref<UploadUserFile[]>([])
-const backgroundFileList = ref<UploadUserFile[]>([])
+const backgroundPreviewUrl = ref('')
 const uploading = ref(false)
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return bytes + ' B'
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
+}
 
 // Reset form when dialog opens
 watch(visible, (val) => {
   if (val) {
-    form.value = { name: '', description: '', canvasWidth: 1200, canvasHeight: 800 }
-    trajectoryFile.value = null
-    backgroundFile.value = null
-    trajectoryFileList.value = []
-    backgroundFileList.value = []
+    resetState()
   }
 })
+
+function resetState() {
+  form.value = { name: '', description: '', canvasWidth: 1200, canvasHeight: 800 }
+  trajectoryFile.value = null
+  backgroundFile.value = null
+  revokeBackgroundUrl()
+}
+
+function revokeBackgroundUrl() {
+  if (backgroundPreviewUrl.value) {
+    URL.revokeObjectURL(backgroundPreviewUrl.value)
+    backgroundPreviewUrl.value = ''
+  }
+}
 
 function handleTrajectoryChange(file: UploadFile) {
   if (file.raw) {
     trajectoryFile.value = file.raw
-    trajectoryFileList.value = [file]
   }
 }
 
 function handleTrajectoryRemove() {
   trajectoryFile.value = null
-  trajectoryFileList.value = []
 }
 
 function handleBackgroundChange(file: UploadFile) {
   if (file.raw) {
     backgroundFile.value = file.raw
-    backgroundFileList.value = [file]
+    revokeBackgroundUrl()
+    const url = URL.createObjectURL(file.raw)
+    backgroundPreviewUrl.value = url
+    // 读取图片尺寸自动填充画布大小
+    const img = new Image()
+    img.onload = () => {
+      form.value.canvasWidth = img.naturalWidth
+      form.value.canvasHeight = img.naturalHeight
+    }
+    img.src = url
   }
 }
 
 function handleBackgroundRemove() {
   backgroundFile.value = null
-  backgroundFileList.value = []
+  revokeBackgroundUrl()
 }
 
 async function handleUpload() {
@@ -216,11 +274,7 @@ async function handleUpload() {
 }
 
 function handleClose() {
-  form.value = { name: '', description: '', canvasWidth: 1200, canvasHeight: 800 }
-  trajectoryFile.value = null
-  backgroundFile.value = null
-  trajectoryFileList.value = []
-  backgroundFileList.value = []
+  resetState()
 }
 </script>
 
@@ -254,5 +308,65 @@ function handleClose() {
 .size-unit {
   color: var(--el-text-color-secondary);
   font-size: 13px;
+}
+
+.file-preview-card {
+  width: 100%;
+  border: 1px solid var(--el-border-color);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  position: relative;
+  background: var(--el-fill-color-lighter);
+}
+
+.trajectory-icon {
+  width: 60px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--el-color-primary-light-9);
+  flex-shrink: 0;
+}
+
+.background-preview {
+  width: 120px;
+  height: 80px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--el-border-color-lighter);
+  flex-shrink: 0;
+}
+
+.file-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.file-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--el-text-color-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-size {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.remove-btn {
+  position: absolute;
+  top: -8px;
+  right: -8px;
 }
 </style>
