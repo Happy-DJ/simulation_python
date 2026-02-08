@@ -9,6 +9,7 @@
     @mouseleave="handleMouseLeave"
   >
     <canvas ref="canvasRef"></canvas>
+    <div class="vignette-overlay"></div>
     <div v-if="loading" class="loading-overlay">
       <el-icon class="is-loading"><Loading /></el-icon>
       <span>加载3D模型中...</span>
@@ -238,11 +239,13 @@ function initScene(): void {
 
   createGroundPlane()
 
-  // 创建网格（深色不透明背景 + 白色网格线）
-  const gridSize = Math.max(actualCanvasWidth.value, actualCanvasHeight.value) * 4
+  // 创建网格与深色背景（按宽高分别外扩100）
+  const gridWidth = actualCanvasWidth.value + 200
+  const gridHeight = actualCanvasHeight.value + 200
   const cellSize = 100
-  const totalCells = Math.ceil(gridSize / cellSize)
-  gridHelper = new THREE.GridHelper(gridSize, totalCells, 0xffffff, 0x666666)
+  const totalCells = Math.ceil(Math.max(gridWidth, gridHeight) / cellSize)
+  gridHelper = new THREE.GridHelper(Math.max(gridWidth, gridHeight), totalCells, 0xffffff, 0x666666)
+  gridHelper.scale.set(gridWidth / Math.max(gridWidth, gridHeight), 1, gridHeight / Math.max(gridWidth, gridHeight))
   gridHelper.position.set(actualCanvasWidth.value / 2, 0, actualCanvasHeight.value / 2)
   gridHelper.renderOrder = 0
   if (Array.isArray(gridHelper.material)) {
@@ -252,9 +255,7 @@ function initScene(): void {
   }
   scene.add(gridHelper)
 
-  // 创建网格深色背景地面（比网格更大，不透明）
-  const floorSize = gridSize * 1.5
-  const floorGeometry = new THREE.PlaneGeometry(floorSize, floorSize)
+  const floorGeometry = new THREE.PlaneGeometry(gridWidth, gridHeight)
   const floorMaterial = new THREE.MeshBasicMaterial({ color: 0x1a1a2e, side: THREE.DoubleSide })
   gridFloor = new THREE.Mesh(floorGeometry, floorMaterial)
   gridFloor.rotation.x = -Math.PI / 2
@@ -272,18 +273,19 @@ function createSkyBox(): void {
   const loader = new THREE.CubeTextureLoader()
   loader.load(
     [
-      skyBoxPosX, // +X (right)
-      skyBoxNegX, // -X (left)
-      skyBoxPosY, // +Y (top)
-      skyBoxNegY, // -Y (bottom)
-      skyBoxPosZ, // +Z (front)
-      skyBoxNegZ  // -Z (back)
+      skyBoxPosX,
+      skyBoxNegX,
+      skyBoxPosY,
+      skyBoxNegY,
+      skyBoxPosZ,
+      skyBoxNegZ
     ],
     (texture) => {
-      // 纹理加载完成后设置为背景
-      if (scene) {
-        scene.background = texture
-      }
+      if (!scene) return
+
+      // 使用立方体纹理作为场景背景，确保天空盒可见
+      scene.background = texture
+      scene.environment = texture
     },
     undefined,
     (error) => {
@@ -301,7 +303,7 @@ function createCamera(width: number, height: number): void {
     actualCanvasWidth.value / aspect,
     actualCanvasHeight.value
   ) / (2 * Math.tan(fovRad))
-  const initialHeight = heightForScene * 1.1  // 留10%边距
+  const initialHeight = heightForScene * 1.65  // 升高相机，场景缩小约50%
 
   camera = new THREE.PerspectiveCamera(60, aspect, 1, 50000)
   camera.position.set(actualCanvasWidth.value / 2, initialHeight, actualCanvasHeight.value / 2)
@@ -493,7 +495,7 @@ function updateGroundTexture(imagePath: string): void {
       const aspect = containerRef.value.clientWidth / containerRef.value.clientHeight
       const fovRad = THREE.MathUtils.degToRad(60 / 2)
       const heightForScene = Math.max(imgWidth / aspect, imgHeight) / (2 * Math.tan(fovRad))
-      camera.position.set(imgWidth / 2, heightForScene * 1.1, imgHeight / 2)
+      camera.position.set(imgWidth / 2, heightForScene * 1.65, imgHeight / 2)
       camera.far = 50000
       camera.updateProjectionMatrix()
       controls.target.set(imgWidth / 2, 0, imgHeight / 2)
@@ -501,12 +503,15 @@ function updateGroundTexture(imagePath: string): void {
       zoomLevel.value = 1
     }
 
-    // 更新网格
+    // 更新网格与深色背景（按宽高分别外扩100）
     if (scene) {
       if (gridHelper) { scene.remove(gridHelper) }
-      const newGridSize = Math.max(imgWidth, imgHeight) * 4
-      const totalCells = Math.ceil(newGridSize / 100)
-      gridHelper = new THREE.GridHelper(newGridSize, totalCells, 0xffffff, 0x666666)
+      const gridWidth = imgWidth + 200
+      const gridHeight = imgHeight + 200
+      const gridBase = Math.max(gridWidth, gridHeight)
+      const totalCells = Math.ceil(gridBase / 100)
+      gridHelper = new THREE.GridHelper(gridBase, totalCells, 0xffffff, 0x666666)
+      gridHelper.scale.set(gridWidth / gridBase, 1, gridHeight / gridBase)
       gridHelper.position.set(imgWidth / 2, 0, imgHeight / 2)
       gridHelper.renderOrder = 0
       if (Array.isArray(gridHelper.material)) {
@@ -516,16 +521,17 @@ function updateGroundTexture(imagePath: string): void {
       }
       scene.add(gridHelper)
 
-      // 更新网格深色背景
       if (gridFloor) { scene.remove(gridFloor); disposeObject(gridFloor) }
-      const floorSize = newGridSize * 1.5
-      const floorGeometry2 = new THREE.PlaneGeometry(floorSize, floorSize)
+      const floorGeometry2 = new THREE.PlaneGeometry(gridWidth, gridHeight)
       const floorMaterial2 = new THREE.MeshBasicMaterial({ color: 0x1a1a2e, side: THREE.DoubleSide })
       gridFloor = new THREE.Mesh(floorGeometry2, floorMaterial2)
       gridFloor.rotation.x = -Math.PI / 2
       gridFloor.position.set(imgWidth / 2, -1, imgHeight / 2)
       gridFloor.renderOrder = -1
       scene.add(gridFloor)
+
+      // 同步更新天空盒子尺寸
+      createSkyBox()
     }
 
     // 更新方向光位置和阴影范围
@@ -588,7 +594,7 @@ function updateZoomDisplay(): void {
   const initialHeight = Math.max(
     actualCanvasWidth.value / aspect,
     actualCanvasHeight.value
-  ) / (2 * Math.tan(fovRad)) * 1.1
+  ) / (2 * Math.tan(fovRad)) * 1.65
   // 缩放比例 = 初始高度 / 当前高度（高度越低越大）
   zoomLevel.value = initialHeight / camera.position.y
 }
@@ -911,12 +917,12 @@ function cleanup(): void {
       border-top: 6px solid rgba(0, 120, 255, 0.85);
     }
   }
-
   .loading-overlay {
     position: absolute;
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
+    z-index: 30;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -925,9 +931,24 @@ function cleanup(): void {
     background: rgba(0, 0, 0, 0.6);
     border-radius: 8px;
     backdrop-filter: blur(4px);
+
     .el-icon { font-size: 36px; color: var(--el-color-primary); }
     span { font-size: 14px; color: #fff; }
   }
+
+  .vignette-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+    background: radial-gradient(
+      ellipse at center,
+      transparent 50%,
+      rgba(26, 26, 46, 0.4) 80%,
+      rgba(26, 26, 46, 0.85) 100%
+    );
+  }
+
 
   .scene-gizmo {
     position: absolute;
