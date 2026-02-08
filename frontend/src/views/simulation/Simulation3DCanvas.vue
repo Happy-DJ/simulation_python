@@ -161,7 +161,7 @@ const actualCanvasHeight = ref(props.height)
 const ZOOM_FACTOR = 1.5
 const MIN_ZOOM = 0.05
 const MAX_ZOOM = 10
-const GROUND_EXPAND_PER_SIDE = 100
+const GROUND_EXPAND_PER_SIDE = 4000
 
 onMounted(async () => {
   initScene()
