@@ -161,6 +161,7 @@ const actualCanvasHeight = ref(props.height)
 const ZOOM_FACTOR = 1.5
 const MIN_ZOOM = 0.05
 const MAX_ZOOM = 10
+const GROUND_EXPAND_PER_SIDE = 100
 
 onMounted(async () => {
   initScene()
@@ -240,8 +241,8 @@ function initScene(): void {
   createGroundPlane()
 
   // 创建网格与深色背景（按宽高分别外扩100）
-  const gridWidth = actualCanvasWidth.value + 200
-  const gridHeight = actualCanvasHeight.value + 200
+  const gridWidth = actualCanvasWidth.value + GROUND_EXPAND_PER_SIDE * 2
+  const gridHeight = actualCanvasHeight.value + GROUND_EXPAND_PER_SIDE * 2
   const cellSize = 100
   const totalCells = Math.ceil(Math.max(gridWidth, gridHeight) / cellSize)
   gridHelper = new THREE.GridHelper(Math.max(gridWidth, gridHeight), totalCells, 0xffffff, 0x666666)
@@ -305,7 +306,9 @@ function createCamera(width: number, height: number): void {
   ) / (2 * Math.tan(fovRad))
   const initialHeight = heightForScene * 1.65  // 升高相机，场景缩小约50%
 
-  camera = new THREE.PerspectiveCamera(60, aspect, 1, 50000)
+  const sceneMax = Math.max(actualCanvasWidth.value, actualCanvasHeight.value)
+  const cameraFar = Math.max(3000, sceneMax * 8)
+  camera = new THREE.PerspectiveCamera(60, aspect, 1, cameraFar)
   camera.position.set(actualCanvasWidth.value / 2, initialHeight, actualCanvasHeight.value / 2)
 
   if (renderer && camera) {
@@ -496,7 +499,8 @@ function updateGroundTexture(imagePath: string): void {
       const fovRad = THREE.MathUtils.degToRad(60 / 2)
       const heightForScene = Math.max(imgWidth / aspect, imgHeight) / (2 * Math.tan(fovRad))
       camera.position.set(imgWidth / 2, heightForScene * 1.65, imgHeight / 2)
-      camera.far = 50000
+      const sceneMax = Math.max(imgWidth, imgHeight)
+      camera.far = Math.max(3000, sceneMax * 8)
       camera.updateProjectionMatrix()
       controls.target.set(imgWidth / 2, 0, imgHeight / 2)
       controls.update()
@@ -506,8 +510,8 @@ function updateGroundTexture(imagePath: string): void {
     // 更新网格与深色背景（按宽高分别外扩100）
     if (scene) {
       if (gridHelper) { scene.remove(gridHelper) }
-      const gridWidth = imgWidth + 200
-      const gridHeight = imgHeight + 200
+      const gridWidth = imgWidth + GROUND_EXPAND_PER_SIDE * 2
+      const gridHeight = imgHeight + GROUND_EXPAND_PER_SIDE * 2
       const gridBase = Math.max(gridWidth, gridHeight)
       const totalCells = Math.ceil(gridBase / 100)
       gridHelper = new THREE.GridHelper(gridBase, totalCells, 0xffffff, 0x666666)
@@ -943,9 +947,9 @@ function cleanup(): void {
     z-index: 2;
     background: radial-gradient(
       ellipse at center,
-      transparent 50%,
-      rgba(26, 26, 46, 0.4) 80%,
-      rgba(26, 26, 46, 0.85) 100%
+      transparent 58%,
+      rgba(26, 26, 46, 0.24) 82%,
+      rgba(26, 26, 46, 0.62) 100%
     );
   }
 
