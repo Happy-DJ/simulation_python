@@ -351,13 +351,19 @@ export interface KonvaDragEndEvent {
 // ============ Offline Simulation Types ============
 
 export interface TrajectoryEntity {
-  cfno: string  // Call sign (机号)
-  flno: string  // Flight number (航班号) - 唯一标识
-  fttx: number  // X position (pixels)
-  fttz: number  // Y position (pixels)
-  ftty?: number // Height (高度，默认0)
-  ftrt: number  // Rotation (degrees, clockwise, 0=up)
-  ftsp: number  // Speed
+  cfno?: string  // Call sign (机号)
+  cftp?: string  // Aircraft type (机型)
+  trcd?: string  // Airline code
+  alcp?: string  // Airline name
+  afn?: string   // Flight display number
+  flio?: string  // Flight in/out flag: A(进港) / D(出港)
+  vip?: number   // VIP level
+  flno?: string  // Flight number (航班号)
+  fttx: number   // X position (pixels)
+  fttz: number   // Y position (pixels)
+  ftty?: number  // Height (高度，默认0)
+  ftrt?: number  // Rotation (degrees, clockwise, 0=up)
+  ftsp?: string | number  // Speed
 }
 
 export interface TrajectoryFrame {

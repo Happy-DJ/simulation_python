@@ -42,19 +42,46 @@ export function useOfflineSimulationPlayer() {
     frames.value = validFrames.map((frame, index) => ({
       time: index,
       simTime: frame.syst,
-      entities: frame.actr.map((entity: TrajectoryEntity) => ({
-        id: entity.flno,
-        type: 'aircraft',
-        position: { x: entity.fttx, y: entity.fttz },
-        rotation: entity.ftrt,  // Already in degrees, 0=up, clockwise
-        state: 'flying',
-        properties: {
-          flightNo: entity.flno,
-          callsign: entity.cfno,
-          speed: entity.ftsp,
-          height: entity.ftty ?? 0
+      entities: frame.actr.map((entity: TrajectoryEntity, entityIndex: number) => {
+        const flno = entity.flno || ''
+        const cfno = entity.cfno || ''
+        const cftp = entity.cftp || ''
+        const trcd = entity.trcd || ''
+        const alcp = entity.alcp || ''
+        const afn = entity.afn || ''
+        const flio = entity.flio || ''
+        const ftrt = entity.ftrt ?? 0
+        const ftsp = entity.ftsp ?? '0'
+        const vip = entity.vip ?? 0
+        const ftty = entity.ftty ?? 0
+
+        return {
+          id: flno || cfno || `offline_${index}_${entityIndex}`,
+          type: 'aircraft',
+          position: { x: entity.fttx, y: entity.fttz },
+          rotation: ftrt,
+          state: 'flying',
+          properties: {
+            flightNo: flno,
+            flno,
+            cfno,
+            cftp,
+            ftrt,
+            ftsp,
+            trcd,
+            alcp,
+            afn,
+            flio,
+            vip,
+            fttx: entity.fttx,
+            fttz: entity.fttz,
+            ftty,
+            callsign: cfno,
+            speed: String(ftsp),
+            height: ftty
+          }
         }
-      })),
+      }),
       events: []
     }))
     // Reset to first frame

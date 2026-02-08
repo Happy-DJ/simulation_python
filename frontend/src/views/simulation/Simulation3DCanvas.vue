@@ -111,6 +111,12 @@ interface Props {
   height?: number
 }
 
+interface EntitySelectEmit {
+  (e: 'entity-select', entityId: string): void
+}
+
+const emit = defineEmits<EntitySelectEmit>()
+
 const props = withDefaults(defineProps<Props>(), {
   entities: () => [],
   width: 1920,
@@ -123,7 +129,6 @@ const gizmoCanvasRef = ref<HTMLCanvasElement>()
 const loading = ref(true)
 const zoomLevel = ref(1)
 const cameraHeight = ref(500)
-const viewMode = ref<'perspective'>('perspective')
 
 let scene: THREE.Scene | null = null
 let camera: THREE.PerspectiveCamera | null = null
@@ -159,9 +164,35 @@ const actualCanvasWidth = ref(props.width)
 const actualCanvasHeight = ref(props.height)
 
 const ZOOM_FACTOR = 1.5
-const MIN_ZOOM = 0.05
-const MAX_ZOOM = 10
 const GROUND_EXPAND_PER_SIDE = 4000
+
+function getEntityProperties(entity: Entity): Record<string, unknown> {
+  return ((entity.properties as Record<string, unknown>) || {})
+}
+
+function getEntityFlightNo(entity: Entity): string {
+  const propsData = getEntityProperties(entity)
+  const afn = String(propsData.afn || '').trim()
+  const flightNo = String(propsData.flightNo || propsData.flno || '').trim()
+  return afn || flightNo || entity.id
+}
+
+function getEntityAirline(entity: Entity): string {
+  const propsData = getEntityProperties(entity)
+  return String(propsData.alcp || propsData.trcd || '').trim() || '--'
+}
+
+function getFlioMeta(entity: Entity): { text: string; className: string } {
+  const propsData = getEntityProperties(entity)
+  const flio = String(propsData.flio || '').trim().toUpperCase()
+  if (flio === 'A') {
+    return { text: '进港', className: 'is-arrival' }
+  }
+  if (flio === 'D') {
+    return { text: '出港', className: 'is-departure' }
+  }
+  return { text: '未知', className: 'is-unknown' }
+}
 
 onMounted(async () => {
   initScene()
@@ -387,6 +418,56 @@ async function loadAircraftModel(): Promise<void> {
   }
 }
 
+function createAircraftLabelElement(entity: Entity): HTMLDivElement {
+  const wrapper = document.createElement('div')
+  wrapper.className = 'aircraft-label'
+
+  const content = document.createElement('div')
+  content.className = 'aircraft-label-content'
+
+  const top = document.createElement('div')
+  top.className = 'aircraft-label-top'
+
+  const bottom = document.createElement('div')
+  bottom.className = 'aircraft-label-bottom'
+
+  content.appendChild(top)
+  content.appendChild(bottom)
+  wrapper.appendChild(content)
+  updateAircraftLabelElement(wrapper, entity)
+
+  return wrapper
+}
+
+function updateAircraftLabelElement(wrapper: HTMLElement, entity: Entity): void {
+  const top = wrapper.querySelector('.aircraft-label-top') as HTMLElement | null
+  const bottom = wrapper.querySelector('.aircraft-label-bottom') as HTMLElement | null
+  const flioMeta = getFlioMeta(entity)
+
+  wrapper.classList.remove('is-arrival', 'is-departure', 'is-unknown')
+  wrapper.classList.add(flioMeta.className)
+
+  if (top) {
+    top.textContent = `${getEntityAirline(entity)} · ${flioMeta.text}`
+  }
+  if (bottom) {
+    bottom.textContent = getEntityFlightNo(entity)
+  }
+}
+
+function resolveAircraftIdFromObject(object: THREE.Object3D | null): string | null {
+  let current: THREE.Object3D | null = object
+  while (current) {
+    for (const [id, instance] of aircraftInstances) {
+      if (instance === current) {
+        return id
+      }
+    }
+    current = current.parent
+  }
+  return null
+}
+
 function updateAircraftPositions(entities: Entity[]): void {
   if (!scene || !aircraftModel) return
   const currentIds = new Set(entities.map(e => e.id))
@@ -423,9 +504,7 @@ function updateAircraftPositions(entities: Entity[]): void {
       aircraftInstances.set(entity.id, instance)
 
       // 创建 POI 标签
-      const labelDiv = document.createElement('div')
-      labelDiv.className = 'aircraft-label'
-      labelDiv.textContent = entity.id
+      const labelDiv = createAircraftLabelElement(entity)
       const label = new CSS2DObject(labelDiv)
       label.position.set(0, aircraftModelHeight + 2, 0)
       instance.add(label)
@@ -454,7 +533,7 @@ function updateAircraftPositions(entities: Entity[]): void {
     // 更新标签文本
     const label = aircraftLabels.get(entity.id)
     if (label && label.element) {
-      label.element.textContent = entity.id
+      updateAircraftLabelElement(label.element, entity)
     }
   }
 }
@@ -654,25 +733,39 @@ function handleMouseLeave() {
 }
 
 function handleCanvasClick(e: MouseEvent) {
-  if (!isPickingMode.value || !containerRef.value || !camera || !raycaster || !groundMesh) return
+  if (!containerRef.value || !camera || !raycaster) return
 
   const rect = containerRef.value.getBoundingClientRect()
   const mouseX = ((e.clientX - rect.left) / rect.width) * 2 - 1
   const mouseY = -((e.clientY - rect.top) / rect.height) * 2 + 1
 
   raycaster.setFromCamera(new THREE.Vector2(mouseX, mouseY), camera)
-  const intersects = raycaster.intersectObject(groundMesh)
 
-  if (intersects.length > 0) {
-    const point = intersects[0].point
-    const marker: PickedMarker = {
-      id: `marker_${++markerIdCounter}`,
-      x: point.x,
-      y: point.y,
-      z: point.z
+  if (isPickingMode.value) {
+    if (!groundMesh) return
+    const intersects = raycaster.intersectObject(groundMesh)
+    if (intersects.length > 0) {
+      const point = intersects[0].point
+      const marker: PickedMarker = {
+        id: `marker_${++markerIdCounter}`,
+        x: point.x,
+        y: point.y,
+        z: point.z
+      }
+      pickedMarkers.value.push(marker)
+      copyCoordToClipboard(point.x, point.z)
     }
-    pickedMarkers.value.push(marker)
-    copyCoordToClipboard(point.x, point.z)
+    return
+  }
+
+  const aircraftObjects = Array.from(aircraftInstances.values())
+  if (aircraftObjects.length === 0) return
+  const intersects = raycaster.intersectObjects(aircraftObjects, true)
+  if (intersects.length === 0) return
+
+  const entityId = resolveAircraftIdFromObject(intersects[0].object)
+  if (entityId) {
+    emit('entity-select', entityId)
   }
 }
 
@@ -788,6 +881,7 @@ function updateSmoothPositions(): void {
 
   // 帧率无关的插值因子: 1 - e^(-speed * dt)
   const factor = 1 - Math.exp(-SMOOTH_SPEED * deltaTime)
+  const labelScale = getLabelScaleByZoom()
 
   for (const [id, instance] of aircraftInstances) {
     const target = aircraftTargets.get(id)
@@ -818,7 +912,28 @@ function updateSmoothPositions(): void {
     } else {
       instance.rotation.y += deltaRot * factor
     }
+
+    const label = aircraftLabels.get(id)
+    if (label?.element) {
+      const content = label.element.querySelector('.aircraft-label-content') as HTMLElement | null
+      if (content) {
+        content.style.transform = `scale(${labelScale})`
+        content.style.transformOrigin = 'center top'
+      }
+    }
   }
+}
+
+
+function getLabelScaleByZoom(): number {
+  const zoom = zoomLevel.value
+  if (!Number.isFinite(zoom) || zoom <= 0) return 0.3
+
+  // 更激进的缩放曲线：
+  // zoom=1 时约 0.3，避免默认视角遮挡模型
+  // 远景（zoom<1）更小，近景（zoom>1）适度放大
+  const curved = 0.08 + 0.22 * Math.pow(zoom, 0.65)
+  return Math.min(1.0, Math.max(0.18, curved))
 }
 
 function startRenderLoop(): void {
@@ -899,26 +1014,81 @@ function cleanup(): void {
 
   // 航空器 POI 标签样式
   :deep(.aircraft-label) {
-    background: rgba(0, 120, 255, 0.85);
-    color: #fff;
-    padding: 4px 8px;
-    border-radius: 4px;
-    font-size: 12px;
-    font-weight: 500;
-    white-space: nowrap;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    position: relative;
     pointer-events: none;
 
-    &::after {
-      content: '';
-      position: absolute;
-      bottom: -6px;
-      left: 50%;
-      transform: translateX(-50%);
-      border-left: 6px solid transparent;
-      border-right: 6px solid transparent;
-      border-top: 6px solid rgba(0, 120, 255, 0.85);
+    .aircraft-label-content {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: flex-start;
+      transform-origin: center top;
+      will-change: transform;
+    }
+
+    .aircraft-label-top {
+      position: relative;
+      max-width: 180px;
+      padding: 2px 10px;
+      border-radius: 8px 8px 0 0;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      border: 1px solid transparent;
+
+      &::after {
+        content: '';
+        position: absolute;
+        right: -1px;
+        bottom: -1px;
+        width: 10px;
+        height: 10px;
+        background: var(--canvas-bg, #1a1a2e);
+        border-top-left-radius: 10px;
+      }
+    }
+
+    .aircraft-label-bottom {
+      margin-top: 0;
+      padding: 4px 12px;
+      border-radius: 0 8px 8px 8px;
+      font-size: 16px;
+      font-weight: 800;
+      color: #ffffff;
+      white-space: nowrap;
+      max-width: 220px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      border: 1px solid transparent;
+      border-top: 0;
+      box-shadow: none;
+    }
+
+    &.is-arrival {
+      .aircraft-label-top,
+      .aircraft-label-bottom {
+        background: rgba(47, 127, 255, 0.6);
+        border-color: #2f7fff;
+      }
+    }
+
+    &.is-departure {
+      .aircraft-label-top,
+      .aircraft-label-bottom {
+        background: rgba(255, 204, 64, 0.6);
+        border-color: #ffcc40;
+      }
+    }
+
+    &.is-unknown {
+      .aircraft-label-top,
+      .aircraft-label-bottom {
+        background: rgba(16, 16, 16, 0.6);
+        border-color: #101010;
+      }
     }
   }
   .loading-overlay {

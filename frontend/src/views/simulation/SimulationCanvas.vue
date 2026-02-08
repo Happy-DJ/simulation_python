@@ -10,7 +10,7 @@
     @mouseleave="handleMouseLeave"
     @click="handleCanvasClick"
   >
-    <v-stage ref="stageRef" :config="computedStageCfg">
+    <v-stage :config="computedStageCfg">
       <v-layer>
         <!-- Background image -->
         <v-image v-if="bgImage" :config="bgImageConfig" />
@@ -28,8 +28,10 @@
             />
             <!-- POI label at airplane tail -->
             <v-group :config="entityLabelGroupConfig(e)">
-              <v-rect :config="entityLabelBgConfig(e)" />
-              <v-text :config="entityLabelTextConfig(e)" />
+              <v-rect :config="entityLabelBottomBgConfig(e)" />
+              <v-rect :config="entityLabelTopBgConfig(e)" />
+              <v-text :config="entityLabelBottomTextConfig(e)" />
+              <v-text :config="entityLabelTopTextConfig(e)" />
             </v-group>
           </template>
         </template>
@@ -116,6 +118,12 @@ interface Props {
   mode?: 'online' | 'offline'
 }
 
+interface EntitySelectEmit {
+  (e: 'entity-select', entityId: string): void
+}
+
+const emit = defineEmits<EntitySelectEmit>()
+
 const props = withDefaults(defineProps<Props>(), {
   mode: 'online',
   canvasWidth: 1200,
@@ -123,8 +131,6 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 const wrapRef = ref<HTMLDivElement | null>(null)
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const stageRef = ref<unknown>(null)
 const wrapSize = ref({ width: 800, height: 600 })
 const scale = ref(1)
 const stagePos = ref({ x: 0, y: 0 })
@@ -375,7 +381,7 @@ function updateSmoothAnimation() {
 }
 
 function handleCanvasClick(e: MouseEvent) {
-  if (!isPickingMode.value || !wrapRef.value) return
+  if (!wrapRef.value) return
 
   const rect = wrapRef.value.getBoundingClientRect()
   const mouseX = e.clientX - rect.left
@@ -385,17 +391,32 @@ function handleCanvasClick(e: MouseEvent) {
   const canvasX = (mouseX - stagePos.value.x) / scale.value
   const canvasY = (mouseY - stagePos.value.y) / scale.value
 
-  // Add marker
-  const marker: PickedMarker = {
-    id: `marker_${++markerIdCounter}`,
-    x: canvasX,
-    y: canvasY
+  if (isPickingMode.value) {
+    const marker: PickedMarker = {
+      id: `marker_${++markerIdCounter}`,
+      x: canvasX,
+      y: canvasY
+    }
+    pickedMarkers.value.push(marker)
+    copyCoordToClipboard(canvasX, canvasY)
+    return
   }
-  pickedMarkers.value.push(marker)
 
-  // Copy to clipboard
-  copyCoordToClipboard(canvasX, canvasY)
+  const hitEntity = props.filteredEntities.find((entity) => {
+    const smooth = smoothPositions.value.get(entity.id)
+    const entityX = smooth?.x ?? (entity.position?.x || 0)
+    const entityY = smooth?.y ?? (entity.position?.y || 0)
+    const dx = canvasX - entityX
+    const dy = canvasY - entityY
+    const hitRadius = props.mode === 'offline' ? 90 : 12
+    return dx * dx + dy * dy <= hitRadius * hitRadius
+  })
+
+  if (hitEntity?.id) {
+    emit('entity-select', hitEntity.id)
+  }
 }
+
 
 function getMarkerStyle(marker: PickedMarker) {
   const screenX = marker.x * scale.value + stagePos.value.x
@@ -516,9 +537,59 @@ const entityAirplaneConfig = (e: Props['filteredEntities'][number]) => {
 }
 
 // POI label configs for offline mode
-const LABEL_TAIL_DISTANCE = 55 // Distance from airplane center to label
-const LABEL_PADDING = 6
-const LABEL_FONT_SIZE = 12
+const LABEL_TAIL_DISTANCE = 75
+const LABEL_PADDING_X = 10
+const LABEL_PADDING_Y = 6
+const LABEL_TOP_RATIO = 0.52
+const LABEL_TOP_GAP = 0
+const LABEL_BOTTOM_FONT_SIZE = 16
+const LABEL_TOP_FONT_SIZE = 11
+
+const getEntityProperties = (e: Props['filteredEntities'][number]) => {
+  return ((e.properties as Record<string, unknown>) || {})
+}
+
+const getEntityFlightNo = (e: Props['filteredEntities'][number]) => {
+  const propsData = getEntityProperties(e)
+  const afn = String(propsData.afn || '').trim()
+  const flightNo = String(propsData.flightNo || propsData.flno || '').trim()
+  return afn || flightNo || e.id || ''
+}
+
+const getEntityAirline = (e: Props['filteredEntities'][number]) => {
+  const propsData = getEntityProperties(e)
+  return String(propsData.alcp || propsData.trcd || '').trim() || '--'
+}
+
+const getFlioMeta = (e: Props['filteredEntities'][number]) => {
+  const propsData = getEntityProperties(e)
+  const flio = String(propsData.flio || '').trim().toUpperCase()
+  if (flio === 'A') {
+    return {
+      text: '进港',
+      bg: 'rgba(47, 127, 255, 0.6)',
+      border: '#2f7fff'
+    }
+  }
+  if (flio === 'D') {
+    return {
+      text: '出港',
+      bg: 'rgba(255, 204, 64, 0.6)',
+      border: '#ffcc40'
+    }
+  }
+  return {
+    text: '未知',
+    bg: 'rgba(16, 16, 16, 0.6)',
+    border: '#101010'
+  }
+}
+
+const getLabelBottomWidth = (e: Props['filteredEntities'][number]) => {
+  const text = getEntityFlightNo(e)
+  const textWidth = Math.max(text.length, 2) * LABEL_BOTTOM_FONT_SIZE * 0.62
+  return textWidth + LABEL_PADDING_X * 2
+}
 
 // Calculate tail position based on airplane rotation
 const getTailPosition = (e: Props['filteredEntities'][number]) => {
@@ -540,35 +611,84 @@ const entityLabelGroupConfig = (e: Props['filteredEntities'][number]) => {
   }
 }
 
-const entityLabelBgConfig = (e: Props['filteredEntities'][number]) => {
-  const text = e.id || ''
-  const textWidth = text.length * LABEL_FONT_SIZE * 0.6 // Approximate text width
-  const width = textWidth + LABEL_PADDING * 2
-  const height = LABEL_FONT_SIZE + LABEL_PADDING * 2
+const entityLabelBottomBgConfig = (e: Props['filteredEntities'][number]) => {
+  const width = getLabelBottomWidth(e)
+  const height = LABEL_BOTTOM_FONT_SIZE + LABEL_PADDING_Y * 2
+  const flioMeta = getFlioMeta(e)
   return {
     x: -width / 2,
     y: -height / 2,
     width,
     height,
-    fill: 'rgba(0, 0, 0, 0.6)',
-    cornerRadius: 4,
-    stroke: '#409EFF',
+    fill: flioMeta.bg,
+    cornerRadius: [0, 8, 8, 8],
+    stroke: flioMeta.border,
     strokeWidth: 1,
-    shadowColor: '#409EFF',
-    shadowBlur: 8,
-    shadowOpacity: 0.8
+    shadowBlur: 0,
+    shadowOpacity: 0
   }
 }
 
-const entityLabelTextConfig = (e: Props['filteredEntities'][number]) => {
-  const text = e.id || ''
-  const textWidth = text.length * LABEL_FONT_SIZE * 0.6
+const entityLabelTopBgConfig = (e: Props['filteredEntities'][number]) => {
+  const bottomWidth = getLabelBottomWidth(e)
+  const topText = `${getEntityAirline(e)} · ${getFlioMeta(e).text}`
+  const targetWidth = Math.max(
+    topText.length * LABEL_TOP_FONT_SIZE * 0.58 + LABEL_PADDING_X * 2,
+    bottomWidth * LABEL_TOP_RATIO
+  )
+  const width = Math.min(targetWidth, bottomWidth - 8)
+  const height = LABEL_TOP_FONT_SIZE + LABEL_PADDING_Y * 2
+  const bottomHeight = LABEL_BOTTOM_FONT_SIZE + LABEL_PADDING_Y * 2
+  const flioMeta = getFlioMeta(e)
+
   return {
-    x: -textWidth / 2,
-    y: -LABEL_FONT_SIZE / 2,
+    x: -bottomWidth / 2,
+    y: -(bottomHeight / 2) - LABEL_TOP_GAP - height,
+    width,
+    height,
+    fill: flioMeta.bg,
+    cornerRadius: [8, 8, 0, 0],
+    stroke: flioMeta.border,
+    strokeWidth: 1
+  }
+}
+
+const entityLabelBottomTextConfig = (e: Props['filteredEntities'][number]) => {
+  const text = getEntityFlightNo(e)
+  const width = getLabelBottomWidth(e)
+  const height = LABEL_BOTTOM_FONT_SIZE + LABEL_PADDING_Y * 2
+
+  return {
+    x: -width / 2 + LABEL_PADDING_X,
+    y: -height / 2 + LABEL_PADDING_Y,
     text,
-    fontSize: LABEL_FONT_SIZE,
-    fill: '#FFFFFF',
+    width: width - LABEL_PADDING_X * 2,
+    align: 'center',
+    fontSize: LABEL_BOTTOM_FONT_SIZE,
+    fill: '#ffffff',
+    fontStyle: 'bold'
+  }
+}
+
+const entityLabelTopTextConfig = (e: Props['filteredEntities'][number]) => {
+  const bottomWidth = getLabelBottomWidth(e)
+  const topText = `${getEntityAirline(e)} · ${getFlioMeta(e).text}`
+  const targetWidth = Math.max(
+    topText.length * LABEL_TOP_FONT_SIZE * 0.58 + LABEL_PADDING_X * 2,
+    bottomWidth * LABEL_TOP_RATIO
+  )
+  const width = Math.min(targetWidth, bottomWidth - 8)
+  const height = LABEL_TOP_FONT_SIZE + LABEL_PADDING_Y * 2
+  const bottomHeight = LABEL_BOTTOM_FONT_SIZE + LABEL_PADDING_Y * 2
+
+  return {
+    x: -bottomWidth / 2 + LABEL_PADDING_X,
+    y: -(bottomHeight / 2) - LABEL_TOP_GAP - height + LABEL_PADDING_Y,
+    text: topText,
+    width: width - LABEL_PADDING_X * 2,
+    align: 'center',
+    fontSize: LABEL_TOP_FONT_SIZE,
+    fill: '#ffffff',
     fontStyle: 'bold'
   }
 }

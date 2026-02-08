@@ -11,7 +11,7 @@
       v-model:entity-search="entitySearch"
       :get-scenario-name="getScenarioName"
       @select-simulation="onSelectSimulation"
-      @select-entity="selectEntity"
+      @select-entity="handleEntitySelectFromCanvas"
       @select-offline="handleSelectOffline"
       @refresh="refreshSimulations"
       @go-to-scenario="goToScenario"
@@ -41,6 +41,7 @@
         :bg-image="displayBgImage"
         :filtered-entities="displayEntities"
         :mode="isOfflineMode ? 'offline' : 'online'"
+        @entity-select="handleEntitySelectFromCanvas"
       />
 
       <!-- 3D Canvas (offline only, lazy loaded) -->
@@ -48,6 +49,7 @@
         v-else-if="canvasViewMode === '3d' && isOfflineMode"
         :entities="displayEntities"
         :background-image="offlineStore.currentSimulation?.backgroundImage"
+        @entity-select="handleEntitySelectFromCanvas"
       />
     </div>
 
@@ -59,6 +61,48 @@
       :entity-timeline="entityTimeline"
       :format-time="formatTime"
     />
+
+    <el-drawer
+      v-model="entityDetailVisible"
+      direction="rtl"
+      size="420px"
+      title="航班详情"
+      class="entity-detail-drawer"
+    >
+      <template v-if="detailEntity">
+        <div class="detail-group">
+          <div class="detail-group-title">航班识别</div>
+          <div class="detail-row"><span>afn</span><strong>{{ formatText(detailValue('afn')) }}</strong></div>
+          <div class="detail-row"><span>flno</span><strong>{{ formatText(detailValue('flno', 'flightNo')) }}</strong></div>
+          <div class="detail-row"><span>cfno</span><strong>{{ formatText(detailValue('cfno', 'callsign')) }}</strong></div>
+        </div>
+
+        <div class="detail-group">
+          <div class="detail-group-title">航司信息</div>
+          <div class="detail-row"><span>alcp</span><strong>{{ formatText(detailValue('alcp')) }}</strong></div>
+          <div class="detail-row"><span>trcd</span><strong>{{ formatText(detailValue('trcd')) }}</strong></div>
+          <div class="detail-row"><span>flio</span><strong>{{ formatFlio(detailValue('flio')) }}</strong></div>
+        </div>
+
+        <div class="detail-group">
+          <div class="detail-group-title">机体与动态</div>
+          <div class="detail-row"><span>cftp</span><strong>{{ formatText(detailValue('cftp')) }}</strong></div>
+          <div class="detail-row"><span>ftrt</span><strong>{{ formatNumber(detailValue('ftrt')) }}</strong></div>
+          <div class="detail-row"><span>ftsp</span><strong>{{ formatText(detailValue('ftsp', 'speed')) }}</strong></div>
+          <div class="detail-row"><span>vip</span><strong>{{ formatVip(detailValue('vip')) }}</strong></div>
+        </div>
+
+        <div class="detail-group">
+          <div class="detail-group-title">空间位置</div>
+          <div class="detail-row"><span>fttx</span><strong>{{ formatNumber(detailValue('fttx', 'x')) }}</strong></div>
+          <div class="detail-row"><span>fttz</span><strong>{{ formatNumber(detailValue('fttz', 'y')) }}</strong></div>
+          <div class="detail-row"><span>ftty</span><strong>{{ formatNumber(detailValue('ftty', 'height'), 0) }}</strong></div>
+        </div>
+      </template>
+      <template v-else>
+        <div class="detail-empty">未找到该实体详情</div>
+      </template>
+    </el-drawer>
   </div>
 </template>
 
@@ -213,7 +257,79 @@ const displayFormatTime = computed(() => {
   return formatTime
 })
 
-// ============ Event Handlers ============
+// ============ Entity Detail Drawer ============
+const entityDetailVisible = ref(false)
+
+const detailEntity = computed<{
+  id: string
+  position?: { x: number; y: number }
+  properties?: Record<string, unknown>
+} | null>(() => {
+  const id = selectedEntityId.value
+  if (!id) return null
+  return (displayEntities.value.find((entity) => entity.id === id) as {
+    id: string
+    position?: { x: number; y: number }
+    properties?: Record<string, unknown>
+  } | undefined) || null
+})
+
+const detailProperties = computed<Record<string, unknown>>(() => {
+  return (detailEntity.value?.properties as Record<string, unknown>) || {}
+})
+
+function detailValue(primaryKey: string, fallbackKey?: string): unknown {
+  if (primaryKey in detailProperties.value) {
+    return detailProperties.value[primaryKey]
+  }
+  if (fallbackKey && fallbackKey in detailProperties.value) {
+    return detailProperties.value[fallbackKey]
+  }
+
+  if (!detailEntity.value) return undefined
+  if (primaryKey === 'fttx') return detailEntity.value.position?.x
+  if (primaryKey === 'fttz') return detailEntity.value.position?.y
+  if (fallbackKey === 'x') return detailEntity.value.position?.x
+  if (fallbackKey === 'y') return detailEntity.value.position?.y
+
+  return undefined
+}
+
+function formatText(value: unknown): string {
+  const text = String(value ?? '').trim()
+  return text ? text : '--'
+}
+
+function formatNumber(value: unknown, emptyFallback: string | number = '--'): string {
+  if (value === null || value === undefined || value === '') {
+    return String(emptyFallback)
+  }
+  const num = Number(value)
+  if (Number.isNaN(num)) {
+    return String(emptyFallback)
+  }
+  return Number.isInteger(num) ? String(num) : num.toFixed(2)
+}
+
+function formatFlio(value: unknown): string {
+  const flio = String(value ?? '').trim().toUpperCase()
+  if (flio === 'A') return '进港'
+  if (flio === 'D') return '出港'
+  return '--'
+}
+
+function formatVip(value: unknown): string {
+  const vip = Number(value ?? 0)
+  if (!Number.isFinite(vip) || vip <= 0) {
+    return '无VIP'
+  }
+  return `VIP ${vip}`
+}
+
+async function handleEntitySelectFromCanvas(id: string) {
+  await selectEntity(id)
+  entityDetailVisible.value = true
+}
 
 // Handle offline simulation selection
 async function handleSelectOffline(item: OfflineSimulationItem) {
@@ -336,5 +452,56 @@ onMounted(async () => {
   background: var(--panel-bg);
   display: flex;
   flex-direction: column;
+}
+
+:deep(.entity-detail-drawer .el-drawer__body) {
+  padding: 16px;
+  background: var(--panel-bg);
+}
+
+.detail-group {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--glass-bg);
+  padding: 12px;
+  margin-bottom: 12px;
+}
+
+.detail-group-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--el-color-primary);
+  margin-bottom: 8px;
+}
+
+.detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.08);
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  span {
+    font-size: 12px;
+    color: var(--text-color-secondary);
+  }
+
+  strong {
+    font-size: 13px;
+    color: var(--text-color);
+    margin-left: 12px;
+    text-align: right;
+    word-break: break-all;
+  }
+}
+
+.detail-empty {
+  color: var(--text-color-secondary);
+  text-align: center;
+  padding: 24px 0;
 }
 </style>
