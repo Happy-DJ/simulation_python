@@ -276,6 +276,7 @@ async def upload_model(
         file_name=file.filename or file_name,
         file_size=file_size,
         file_format=file_ext.lstrip("."),
+        version=1,
         tags=json.dumps(tags_list, ensure_ascii=False),
     )
     db.add(model)
@@ -284,6 +285,113 @@ async def upload_model(
     # Update category model count
     if categoryId:
         await _update_category_model_count(db, categoryId)
+
+    return model.to_dict()
+
+
+@router.post("/{model_id}/file", response_model=dict)
+async def replace_model_file(
+    model_id: str,
+    file: UploadFile = File(...),
+    name: Optional[str] = Form(None),
+    code: Optional[str] = Form(None),
+    description: Optional[str] = Form(None),
+    categoryId: Optional[str] = Form(None),
+    status_value: Optional[str] = Form(None, alias="status"),
+    tags: Optional[str] = Form(None),
+    db: AsyncSession = Depends(get_db)
+):
+    """Replace 3D model file and apply optional metadata updates with single version increment"""
+    result = await db.execute(
+        select(Model3DModel).where(Model3DModel.id == model_id)
+    )
+    model = result.scalar_one_or_none()
+    if not model:
+        raise HTTPException(status_code=404, detail="Model not found")
+
+    changed = False
+    old_category_id = model.category_id
+
+    if code is not None and code != model.code:
+        existing = await db.execute(
+            select(Model3DModel).where(
+                and_(Model3DModel.code == code, Model3DModel.id != model_id)
+            )
+        )
+        if existing.scalar_one_or_none():
+            raise HTTPException(status_code=400, detail=f"Model with code '{code}' already exists")
+        model.code = code
+        changed = True
+
+    if name is not None and name != model.name:
+        model.name = name
+        changed = True
+    if description is not None and description != model.description:
+        model.description = description
+        changed = True
+    if categoryId is not None:
+        new_category_id = categoryId if categoryId else None
+        if new_category_id != model.category_id:
+            model.category_id = new_category_id
+            changed = True
+    if status_value is not None and status_value != model.status:
+        if status_value not in {"enabled", "disabled"}:
+            raise HTTPException(status_code=400, detail="Invalid status value")
+        model.status = status_value
+        changed = True
+    if tags is not None:
+        try:
+            tags_list = json.loads(tags) if tags else []
+        except json.JSONDecodeError:
+            raise HTTPException(status_code=400, detail="Invalid tags format")
+        old_tags = json.loads(model.tags) if model.tags else []
+        if tags_list != old_tags:
+            model.tags = json.dumps(tags_list, ensure_ascii=False)
+            changed = True
+
+    file_ext = Path(file.filename).suffix.lower() if file.filename else ""
+    if file_ext not in ALLOWED_MODEL_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file format. Allowed: {', '.join(ALLOWED_MODEL_EXTENSIONS)}"
+        )
+
+    content = await file.read()
+    file_size = len(content)
+    if file_size > MAX_MODEL_SIZE:
+        raise HTTPException(status_code=400, detail="File too large. Maximum size is 100MB")
+
+    old_content = b""
+    if model.file_path:
+        old_file_path = settings.UPLOAD_DIR.parent / model.file_path.lstrip("/")
+        if old_file_path.exists():
+            async with aiofiles.open(old_file_path, "rb") as f:
+                old_content = await f.read()
+
+    model_dir = settings.UPLOAD_DIR / "models"
+    model_dir.mkdir(parents=True, exist_ok=True)
+    file_name = f"{model_id}{file_ext}"
+    file_path = model_dir / file_name
+
+    async with aiofiles.open(file_path, "wb") as f:
+        await f.write(content)
+
+    file_changed = old_content != content
+    model.file_path = f"/uploads/models/{file_name}"
+    model.file_name = file.filename or file_name
+    model.file_size = file_size
+    model.file_format = file_ext.lstrip(".")
+
+    if changed or file_changed:
+        model.version += 1
+
+    await db.flush()
+
+    if categoryId is not None and old_category_id != model.category_id:
+        if old_category_id:
+            await _update_category_model_count(db, old_category_id)
+        if model.category_id:
+            await _update_category_model_count(db, model.category_id)
 
     return model.to_dict()
 
@@ -344,13 +452,15 @@ async def update_model(
     data: Model3DUpdate,
     db: AsyncSession = Depends(get_db)
 ):
-    """Update 3D model info"""
+    """Update 3D model info and auto-increment version on substantive changes"""
     result = await db.execute(
         select(Model3DModel).where(Model3DModel.id == model_id)
     )
     model = result.scalar_one_or_none()
     if not model:
         raise HTTPException(status_code=404, detail="Model not found")
+
+    changed = False
 
     if data.code is not None and data.code != model.code:
         existing = await db.execute(
@@ -361,18 +471,31 @@ async def update_model(
         if existing.scalar_one_or_none():
             raise HTTPException(status_code=400, detail=f"Model with code '{data.code}' already exists")
         model.code = data.code
+        changed = True
 
     old_category_id = model.category_id
-    if data.name is not None:
+    if data.name is not None and data.name != model.name:
         model.name = data.name
-    if data.description is not None:
+        changed = True
+    if data.description is not None and data.description != model.description:
         model.description = data.description
+        changed = True
     if data.categoryId is not None:
-        model.category_id = data.categoryId if data.categoryId else None
-    if data.status is not None:
+        new_category_id = data.categoryId if data.categoryId else None
+        if new_category_id != model.category_id:
+            model.category_id = new_category_id
+            changed = True
+    if data.status is not None and data.status != model.status:
         model.status = data.status
+        changed = True
     if data.tags is not None:
-        model.tags = json.dumps(data.tags, ensure_ascii=False)
+        old_tags = json.loads(model.tags) if model.tags else []
+        if data.tags != old_tags:
+            model.tags = json.dumps(data.tags, ensure_ascii=False)
+            changed = True
+
+    if changed:
+        model.version += 1
 
     await db.flush()
 

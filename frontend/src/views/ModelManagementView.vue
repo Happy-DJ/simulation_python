@@ -9,9 +9,12 @@
     <ModelManagementBody
       @upload="handleUpload"
       @preview="handlePreview"
+      @edit="handleEdit"
     />
     <ModelUploadDialog
       v-model:visible="uploadVisible"
+      :mode="dialogMode"
+      :model="editingModel"
       @uploaded="handleUploaded"
     />
     <ModelPreviewDialog
@@ -31,9 +34,12 @@ import ModelPreviewDialog from '@/components/model-management/ModelPreviewDialog
 
 const {
   uploadVisible,
+  dialogMode,
+  editingModel,
   previewVisible,
   previewModel,
   handleUpload,
+  handleEdit,
   handleUploaded,
   handlePreview,
 } = useModelManagement()

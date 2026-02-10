@@ -137,9 +137,6 @@
         </el-tab-pane>
 
         <el-tab-pane label="属性定义" name="properties">
-          <div class="def-toolbar">
-            <el-button size="small" type="primary" :icon="Plus" @click="addProperty">添加属性</el-button>
-          </div>
           <draggable
             v-model="form.definition.properties"
             item-key="__key"
@@ -157,122 +154,127 @@
                 </div>
                 <div class="def-card-body">
                   <el-row :gutter="12">
-                    <el-col :span="8">
-                      <el-form-item label="标识(Name)">
+                    <el-col :span="12">
+                      <el-form-item label="标识(Name)" label-width="110px">
                         <el-input v-model="row.name" placeholder="propName" />
                       </el-form-item>
                     </el-col>
-                    <el-col :span="8">
-                      <el-form-item label="显示名(Label)">
+                    <el-col :span="12">
+                      <el-form-item label="显示名(Label)" label-width="110px">
                         <el-input v-model="row.label" placeholder="显示名称" />
                       </el-form-item>
                     </el-col>
-                    <el-col :span="8">
-                      <el-form-item label="类型">
-                        <el-select v-model="row.type" size="small">
-                          <el-option label="文本" value="string" />
-                          <el-option label="数字" value="number" />
-                          <el-option label="布尔" value="boolean" />
-                          <el-option label="下拉选" value="select" />
-                          <el-option label="JSON" value="json" />
-                          <el-option label="文件" value="file" />
-                          <el-option label="组件引用" value="component_ref" />
-                          <el-option label="图源引用" value="image_source_ref" />
-                          <el-option label="条件" value="conditions" />
+                  </el-row>
+
+                  <el-row :gutter="12">
+                    <el-col :span="12">
+                      <el-form-item label="表单类型" label-width="110px">
+                        <el-select v-model="row.formType" size="small" @change="handleFormTypeChange(row)">
+                          <el-option
+                            v-for="option in formTypeOptions"
+                            :key="option.value"
+                            :label="option.label"
+                            :value="option.value"
+                          />
                         </el-select>
                       </el-form-item>
                     </el-col>
-                  </el-row>
-                  <el-row :gutter="12">
-                    <el-col :span="6">
-                      <el-form-item label="必填">
-                        <el-checkbox v-model="row.required" />
-                      </el-form-item>
-                    </el-col>
-                    <el-col :span="9">
-                      <el-form-item label="默认值">
+                    <el-col :span="12">
+                      <el-form-item label="默认值" label-width="110px">
                         <el-input v-model="row.default" placeholder="默认值" />
                       </el-form-item>
                     </el-col>
-                    <el-col :span="9">
-                      <el-form-item label="选项">
-                        <el-input v-model="row.optionsText" placeholder='JSON数组，如 [{"label":"A","value":"a"}]' @change="updateOptions(row)" />
-                      </el-form-item>
-                    </el-col>
                   </el-row>
-                </div>
-              </div>
-            </template>
-          </draggable>
-        </el-tab-pane>
 
-        <el-tab-pane label="输入端口" name="inputs">
-          <div class="def-toolbar">
-            <el-button size="small" type="primary" :icon="Plus" @click="addInput">添加输入</el-button>
-          </div>
-          <draggable
-            v-model="form.definition.inputs"
-            item-key="__key"
-            handle=".drag-handle"
-            class="def-card-list"
-          >
-            <template #item="{ element: row, index }">
-              <div class="def-card">
-                <div class="def-card-header">
-                  <div class="def-card-title">输入端口 {{ index + 1 }}</div>
-                  <div class="def-card-actions">
-                    <el-button text class="drag-handle" :icon="Rank" />
-                    <el-button link type="danger" :icon="Delete" @click="removeInput(index)" />
-                  </div>
-                </div>
-                <div class="def-card-body">
                   <el-row :gutter="12">
                     <el-col :span="12">
-                      <el-form-item label="标识(Name)">
-                        <el-input v-model="row.name" />
+                      <el-form-item label="必填" label-width="110px">
+                        <el-switch v-model="row.required" />
                       </el-form-item>
                     </el-col>
                     <el-col :span="12">
-                      <el-form-item label="显示名(Label)">
-                        <el-input v-model="row.label" />
+                      <el-form-item label="禁用" label-width="110px">
+                        <el-switch v-model="row.disabled" />
                       </el-form-item>
                     </el-col>
                   </el-row>
-                </div>
-              </div>
-            </template>
-          </draggable>
-        </el-tab-pane>
 
-        <el-tab-pane label="输出端口" name="outputs">
-          <div class="def-toolbar">
-            <el-button size="small" type="primary" :icon="Plus" @click="addOutput">添加输出</el-button>
-          </div>
-          <draggable
-            v-model="form.definition.outputs"
-            item-key="__key"
-            handle=".drag-handle"
-            class="def-card-list"
-          >
-            <template #item="{ element: row, index }">
-              <div class="def-card">
-                <div class="def-card-header">
-                  <div class="def-card-title">输出端口 {{ index + 1 }}</div>
-                  <div class="def-card-actions">
-                    <el-button text class="drag-handle" :icon="Rank" />
-                    <el-button link type="danger" :icon="Delete" @click="removeOutput(index)" />
-                  </div>
-                </div>
-                <div class="def-card-body">
                   <el-row :gutter="12">
                     <el-col :span="12">
-                      <el-form-item label="标识(Name)">
-                        <el-input v-model="row.name" />
+                      <el-form-item label="描述" label-width="110px">
+                        <el-input v-model="row.description" placeholder="属性说明" />
                       </el-form-item>
                     </el-col>
                     <el-col :span="12">
-                      <el-form-item label="显示名(Label)">
-                        <el-input v-model="row.label" />
+                      <el-form-item label="FormProps(JSON)" label-width="110px">
+                        <el-input
+                          v-model="row.formPropsText"
+                          type="textarea"
+                          :rows="2"
+                          placeholder='{"clearable": true}'
+                          @change="updateFormProps(row)"
+                        />
+                        <div v-if="row.formPropsError" class="error-text">{{ row.formPropsError }}</div>
+                      </el-form-item>
+                    </el-col>
+                  </el-row>
+
+                  <el-row :gutter="12" v-if="row.formType === 'upload'">
+                    <el-col :span="12">
+                      <el-form-item label="上传后缀" label-width="110px">
+                        <el-input v-model="row.uploadAcceptText" placeholder=".png,.jpg" @change="updateUploadAccept(row)" />
+                      </el-form-item>
+                    </el-col>
+                    <el-col :span="12">
+                      <el-form-item label="多文件" label-width="110px">
+                        <el-switch v-model="row.uploadConfig.multiple" />
+                      </el-form-item>
+                    </el-col>
+                  </el-row>
+
+                  <el-row :gutter="12" v-if="row.formType === 'upload'">
+                    <el-col :span="12">
+                      <el-form-item label="数量限制" label-width="110px">
+                        <el-input-number v-model="row.uploadConfig.limit" :min="1" controls-position="right" />
+                      </el-form-item>
+                    </el-col>
+                  </el-row>
+
+                  <el-row :gutter="12" v-if="['select','radio','checkbox'].includes(row.formType || '')">
+                    <el-col :span="12">
+                      <el-form-item label="keyField" label-width="110px">
+                        <el-input v-model="row.optionConfig.keyField" placeholder="key" />
+                      </el-form-item>
+                    </el-col>
+                    <el-col :span="12">
+                      <el-form-item label="valueField" label-width="110px">
+                        <el-input v-model="row.optionConfig.valueField" placeholder="value" />
+                      </el-form-item>
+                    </el-col>
+                  </el-row>
+
+                  <el-row :gutter="12" v-if="['select','radio','checkbox'].includes(row.formType || '')">
+                    <el-col :span="12">
+                      <el-form-item label="labelField" label-width="110px">
+                        <el-input v-model="row.optionConfig.labelField" placeholder="label" />
+                      </el-form-item>
+                    </el-col>
+                  </el-row>
+
+                  <el-row :gutter="12" v-if="['select','radio','checkbox'].includes(row.formType || '')">
+                    <el-col :span="24">
+                      <el-form-item label="选项(JSON)" label-width="110px">
+                        <el-input
+                          v-model="row.optionsText"
+                          type="textarea"
+                          :rows="3"
+                          placeholder='[{"key":"k1","value":"v1","label":"标签1"}]'
+                          @change="updateOptions(row)"
+                        />
+                        <div class="inline-actions">
+                          <el-button size="small" @click="formatOptions(row)">格式化</el-button>
+                        </div>
+                        <div v-if="row.optionsError" class="error-text">{{ row.optionsError }}</div>
                       </el-form-item>
                     </el-col>
                   </el-row>
@@ -280,12 +282,49 @@
               </div>
             </template>
           </draggable>
+          <div class="def-toolbar property-add-toolbar">
+            <el-button size="small" type="primary" :icon="Plus" class="property-add-btn" @click="addProperty">添加属性</el-button>
+          </div>
+        </el-tab-pane>
+
+        <el-tab-pane label="生命周期" name="lifecycle">
+          <div class="def-toolbar lifecycle-toolbar">
+            <el-select
+              v-model="lifecycleToAdd"
+              placeholder="选择生命周期项"
+              :disabled="availableLifecycleOptions.length === 0"
+              class="lifecycle-add-select"
+            >
+              <el-option
+                v-for="item in availableLifecycleOptions"
+                :key="item.key"
+                :label="`${item.name} - ${item.desc}`"
+                :value="item.key"
+              />
+            </el-select>
+            <el-button
+              type="primary"
+              class="lifecycle-add-btn"
+              :disabled="availableLifecycleOptions.length === 0"
+              @click="addLifecycle"
+            >
+              添加生命周期
+            </el-button>
+          </div>
+
+          <LifecycleHooksPanel
+            mode="definitions"
+            :hook-list="lifecycleDefinitionOptions"
+            :definitions="form.definition.lifecycle"
+            :allow-remove="true"
+            :show-code-actions="true"
+            :action-icon-only="true"
+            @update:definitions="updateLifecycleDefinitions"
+            @open-code-editor="openLifecycleCodeEditor"
+          />
         </el-tab-pane>
 
         <el-tab-pane label="方法定义" name="methods">
-          <div class="def-toolbar">
-            <el-button size="small" type="primary" :icon="Plus" @click="addMethod">添加方法</el-button>
-          </div>
           <draggable
             v-model="form.definition.methods"
             item-key="__key"
@@ -295,7 +334,6 @@
             <template #item="{ element: row, index }">
               <div class="def-card">
                 <div class="def-card-header">
-                  <div class="def-card-title">方法 {{ index + 1 }}</div>
                   <div class="def-card-actions">
                     <el-button text class="drag-handle" :icon="Rank" />
                     <el-button link type="danger" :icon="Delete" @click="removeMethod(index)" />
@@ -303,19 +341,61 @@
                 </div>
                 <div class="def-card-body">
                   <el-row :gutter="12">
-                    <el-col :span="8">
+                    <el-col :span="6">
                       <el-form-item label="标识(Name)">
                         <el-input v-model="row.name" />
                       </el-form-item>
                     </el-col>
-                    <el-col :span="8">
+                    <el-col :span="6">
                       <el-form-item label="显示名(Label)">
                         <el-input v-model="row.label" />
                       </el-form-item>
                     </el-col>
-                    <el-col :span="8">
+                    <el-col :span="6">
+                      <el-form-item label="返回类型">
+                        <el-select v-model="row.returnType" size="small">
+                          <el-option label="void" value="void" />
+                          <el-option label="string" value="string" />
+                          <el-option label="number" value="number" />
+                          <el-option label="boolean" value="boolean" />
+                          <el-option label="object" value="object" />
+                          <el-option label="array" value="array" />
+                          <el-option label="any" value="any" />
+                        </el-select>
+                      </el-form-item>
+                    </el-col>
+                    <el-col :span="6">
+                      <el-form-item label="语言">
+                        <el-select v-model="row.language" size="small">
+                          <el-option label="Java" value="java" />
+                          <el-option label="Python" value="python" />
+                          <el-option label="JavaScript" value="javascript" />
+                        </el-select>
+                      </el-form-item>
+                    </el-col>
+                  </el-row>
+
+                  <el-row :gutter="12">
+                    <el-col :span="24">
                       <el-form-item label="参数(JSON)">
-                        <el-input v-model="row.paramsStr" placeholder="e.g. ['id', 'val']" @change="updateParams(row)" />
+                        <el-input
+                          v-model="row.paramsStr"
+                          type="textarea"
+                          :rows="3"
+                          placeholder='[{"name":"id","type":"string","required":true}]'
+                          @change="updateParams(row)"
+                        />
+                      </el-form-item>
+                    </el-col>
+                  </el-row>
+
+                  <el-row :gutter="12">
+                    <el-col :span="24">
+                      <el-form-item label="代码">
+                        <el-input v-model="row.code" type="textarea" :rows="4" placeholder="方法代码" />
+                        <div class="inline-actions">
+                          <el-button size="small" @click="openMethodCodeEditor(index)">全屏编辑</el-button>
+                        </div>
                       </el-form-item>
                     </el-col>
                   </el-row>
@@ -323,8 +403,31 @@
               </div>
             </template>
           </draggable>
+          <div class="def-toolbar method-add-toolbar">
+            <el-button size="small" type="primary" :icon="Plus" class="method-add-btn" @click="addMethod">添加方法</el-button>
+          </div>
         </el-tab-pane>
       </el-tabs>
+
+      <ScenarioCodeEditor
+        v-model:visible="lifecycleEditor.visible"
+        v-model:code="lifecycleEditor.code"
+        v-model:language="lifecycleEditor.language"
+        :hook="{ type: 'update', index: lifecycleEditor.index }"
+        target="hook"
+        :hook-list="[{ key: 'update', label: '生命周期代码' }]"
+        @save="saveLifecycleCodeEditor"
+      />
+
+      <ScenarioCodeEditor
+        v-model:visible="methodEditor.visible"
+        v-model:code="methodEditor.code"
+        v-model:language="methodEditor.language"
+        :hook="{ type: 'update', index: methodEditor.index }"
+        target="hook"
+        :hook-list="[{ key: 'update', label: '方法代码' }]"
+        @save="saveMethodCodeEditor"
+      />
     </div>
   </div>
 </template>
@@ -335,13 +438,24 @@ import { useComponentStore } from '@/stores/component'
 import { Plus, Delete, Rank } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import * as LucideIcons from 'lucide-vue-next'
-import type { ComponentItem, ComponentDefinition, ComponentMethodDef, ComponentPropertyDef, ComponentInputDef, ComponentOutputDef, VueIconComponent, ComponentCategory } from '@/types'
+import type {
+  ComponentItem,
+  ComponentDefinition,
+  ComponentMethodDef,
+  ComponentPropertyDef,
+  ComponentLifecycleDef,
+  ComponentFormType,
+  ComponentInputDef,
+  ComponentOutputDef,
+  VueIconComponent,
+  ComponentCategory
+} from '@/types'
 import draggable from 'vuedraggable'
+import ScenarioCodeEditor from '@/views/scenario/ScenarioCodeEditor.vue'
+import LifecycleHooksPanel from '@/components/scenario/LifecycleHooksPanel.vue'
+import { LIFECYCLE_CATALOG, type LifecycleKey as CatalogLifecycleKey } from '@/utils/lifecycleCatalog'
 
-const props = defineProps<{
-  initialData?: ComponentItem | null
-}>()
-
+const props = defineProps<{ initialData?: ComponentItem | null }>()
 const emit = defineEmits(['cancel', 'saved'])
 const store = useComponentStore()
 
@@ -349,36 +463,174 @@ const activeTab = ref('basic')
 const iconGridRef = ref<HTMLElement | null>(null)
 const saving = ref(false)
 const changeSummary = ref('')
-
 const isEdit = computed(() => !!props.initialData)
-
-const selectableCategoryTree = computed(() => {
-  const markDisabled = (nodes: ComponentCategory[]): (ComponentCategory & { disabled?: boolean })[] => {
-    return nodes.map(node => {
-      const hasChildren = node.children && node.children.length > 0
-      return {
-        ...node,
-        disabled: hasChildren,
-        children: node.children ? markDisabled(node.children) : []
-      }
-    })
-  }
-  return markDisabled(store.categoryTree)
+const methodEditor = reactive<{
+  visible: boolean
+  index: number
+  code: string
+  language: NonNullable<ComponentMethodDef['language']>
+}>({
+  visible: false,
+  index: -1,
+  code: '',
+  language: 'java'
+})
+const lifecycleEditor = reactive<{
+  visible: boolean
+  index: number
+  code: string
+  language: NonNullable<ComponentMethodDef['language']>
+}>({
+  visible: false,
+  index: -1,
+  code: '',
+  language: 'java'
 })
 
 type MethodEditorDef = ComponentMethodDef & { paramsStr?: string; __key?: string }
-type PropertyEditorDef = ComponentPropertyDef & { optionsText?: string; __key?: string }
-type InputEditorDef = ComponentInputDef & { __key?: string }
-type OutputEditorDef = ComponentOutputDef & { __key?: string }
+type PropertyEditorDef = ComponentPropertyDef & {
+  optionsText?: string
+  optionsError?: string
+  formPropsText?: string
+  formPropsError?: string
+  uploadAcceptText?: string
+  __key?: string
+}
+type LifecycleEditorDef = ComponentLifecycleDef & { __key?: string }
+type LifecycleKey = CatalogLifecycleKey
 
 interface ComponentDefinitionEditor {
   properties: PropertyEditorDef[]
-  inputs: InputEditorDef[]
-  outputs: OutputEditorDef[]
+  lifecycle: LifecycleEditorDef[]
   methods: MethodEditorDef[]
+  inputs?: ComponentInputDef[]
+  outputs?: ComponentOutputDef[]
 }
 
-// Initialize form
+const formTypeOptions: Array<{ value: ComponentFormType; label: string }> = [
+  { value: 'input', label: '输入框' },
+  { value: 'textarea', label: '多行文本' },
+  { value: 'input-number', label: '数字输入' },
+  { value: 'switch', label: '开关' },
+  { value: 'select', label: '下拉选择' },
+  { value: 'radio', label: '单选组' },
+  { value: 'checkbox', label: '多选组' },
+  { value: 'upload', label: '上传' },
+  { value: 'json-editor', label: 'JSON编辑器' },
+  { value: 'component-ref', label: '组件引用' },
+  { value: 'image-source-ref', label: '图源引用' },
+  { value: 'conditions', label: '条件配置' }
+]
+
+const legacyToFormType: Record<string, ComponentFormType> = {
+  string: 'input',
+  number: 'input-number',
+  boolean: 'switch',
+  select: 'select',
+  radio: 'radio',
+  checkbox: 'checkbox',
+  file: 'upload',
+  json: 'json-editor',
+  component_ref: 'component-ref',
+  image_source_ref: 'image-source-ref',
+  conditions: 'conditions'
+}
+
+const formTypeToLegacy: Record<ComponentFormType, string> = {
+  input: 'string',
+  textarea: 'string',
+  'input-number': 'number',
+  switch: 'boolean',
+  select: 'select',
+  radio: 'radio',
+  checkbox: 'checkbox',
+  upload: 'file',
+  'json-editor': 'json',
+  'component-ref': 'component_ref',
+  'image-source-ref': 'image_source_ref',
+  conditions: 'conditions'
+}
+
+const lifecycleCatalogList = LIFECYCLE_CATALOG
+const lifecycleCatalogMap = new Map(lifecycleCatalogList.map(item => [item.key, item]))
+
+const normalizeLifecycle = (
+  lifecycle?: ComponentLifecycleDef[],
+  outputs?: ComponentOutputDef[]
+): LifecycleEditorDef[] => {
+  const sourceKeys: LifecycleKey[] = []
+  const lifecycleCodeMap = new Map<LifecycleKey, string>()
+
+  if (Array.isArray(lifecycle) && lifecycle.length > 0) {
+    lifecycle.forEach(item => {
+      if (!item?.key) return
+      if (!lifecycleCatalogMap.has(item.key as LifecycleKey)) return
+      if (item.enabled === false) return
+      const key = item.key as LifecycleKey
+      if (!sourceKeys.includes(key)) sourceKeys.push(key)
+      lifecycleCodeMap.set(key, item.code || '')
+    })
+  } else if (Array.isArray(outputs) && outputs.length > 0) {
+    outputs.forEach(item => {
+      if (!item?.name) return
+      if (!lifecycleCatalogMap.has(item.name as LifecycleKey)) return
+      const key = item.name as LifecycleKey
+      if (!sourceKeys.includes(key)) sourceKeys.push(key)
+    })
+  }
+
+  return sourceKeys.map((key) => {
+    const meta = lifecycleCatalogMap.get(key)
+    return {
+      key,
+      label: meta?.name || key,
+      enabled: true,
+      description: meta?.desc || '',
+      code: lifecycleCodeMap.get(key) || '',
+      __key: crypto.randomUUID()
+    }
+  })
+}
+
+
+const normalizePropertyEditor = (property: ComponentPropertyDef): PropertyEditorDef => {
+  const formType = property.formType || (property.type ? legacyToFormType[property.type] : 'input') || 'input'
+  const uploadAccept = property.uploadConfig?.accept || (property.accept ? property.accept.split(',').map(i => i.trim()).filter(Boolean) : [])
+
+  return {
+    ...property,
+    type: property.type || formTypeToLegacy[formType],
+    formType,
+    required: property.required ?? false,
+    disabled: property.disabled ?? false,
+    options: Array.isArray(property.options) ? property.options : [],
+    optionsText: JSON.stringify(Array.isArray(property.options) ? property.options : [], null, 2),
+    optionsError: '',
+    formProps: property.formProps || {},
+    formPropsText: JSON.stringify(property.formProps || {}, null, 2),
+    formPropsError: '',
+    uploadConfig: {
+      accept: uploadAccept,
+      multiple: property.uploadConfig?.multiple ?? false,
+      limit: property.uploadConfig?.limit ?? 1
+    },
+    uploadAcceptText: uploadAccept.join(','),
+    layout: {
+      groupKey: property.layout?.groupKey || '',
+      groupTitle: property.layout?.groupTitle || '',
+      span: property.layout?.span ?? 24,
+      row: property.layout?.row ?? 0,
+      inline: property.layout?.inline ?? false
+    },
+    optionConfig: {
+      keyField: property.optionConfig?.keyField || 'key',
+      valueField: property.optionConfig?.valueField || 'value',
+      labelField: property.optionConfig?.labelField || 'label'
+    },
+    __key: crypto.randomUUID()
+  }
+}
+
 const form = reactive({
   id: '',
   name: '',
@@ -393,13 +645,24 @@ const form = reactive({
   scope: 'common' as string,
   definition: {
     properties: [],
+    lifecycle: [],
+    methods: [],
     inputs: [],
-    outputs: [],
-    methods: []
+    outputs: []
   } as ComponentDefinitionEditor
 })
 
-// Preset Icons
+const selectableCategoryTree = computed(() => {
+  const markDisabled = (nodes: ComponentCategory[]): (ComponentCategory & { disabled?: boolean })[] => {
+    return nodes.map(node => ({
+      ...node,
+      disabled: !!(node.children && node.children.length > 0),
+      children: node.children ? markDisabled(node.children) : []
+    }))
+  }
+  return markDisabled(store.categoryTree)
+})
+
 const presetIcons = [
   'Box', 'Circle', 'Triangle', 'Square', 'Hexagon',
   'Layers', 'Layout', 'Grid', 'Image', 'FileText', 'Folder',
@@ -436,84 +699,235 @@ const lucideIconMap: Record<string, VueIconComponent> = {
   Plane: LucideIcons.Plane
 }
 
-const getIcon = (name: string): VueIconComponent => {
-  return lucideIconMap[name] || LucideIcons.Box
-}
+const getIcon = (name: string): VueIconComponent => lucideIconMap[name] || LucideIcons.Box
 
-// 滚动到选中的图标
 const scrollToSelectedIcon = () => {
   nextTick(() => {
     if (!iconGridRef.value || !form.icon) return
     const activeItem = iconGridRef.value.querySelector(`[data-icon="${form.icon}"]`)
-    if (activeItem) {
-      activeItem.scrollIntoView({ block: 'center', behavior: 'smooth' })
-    }
+    if (activeItem) activeItem.scrollIntoView({ block: 'center', behavior: 'smooth' })
   })
 }
 
 const ensureEditorKeys = () => {
-  const applyKey = <T extends { __key?: string }>(items: T[]) => {
-    items.forEach((item) => {
+  const apply = <T extends { __key?: string }>(items: T[]) => {
+    items.forEach(item => {
       if (!item.__key) item.__key = crypto.randomUUID()
     })
   }
-  applyKey(form.definition.properties)
-  applyKey(form.definition.inputs)
-  applyKey(form.definition.outputs)
-  applyKey(form.definition.methods)
+  apply(form.definition.properties)
+  apply(form.definition.lifecycle)
+  apply(form.definition.methods)
 }
 
-// Load data
 watch(() => props.initialData, (val) => {
   if (val) {
-    Object.assign(form, JSON.parse(JSON.stringify(val))) // Deep clone
-    // Process params for methods (array to string for edit)
-    if (form.definition.methods) {
-      form.definition.methods.forEach((m) => {
-        m.paramsStr = JSON.stringify(m.params || [])
-      })
-      form.definition.properties.forEach((p) => {
-        p.optionsText = JSON.stringify(p.options || [])
-      })
-    }
+    Object.assign(form, JSON.parse(JSON.stringify(val)))
+
+    form.definition.properties = (val.definition?.properties || []).map(normalizePropertyEditor)
+    form.definition.lifecycle = normalizeLifecycle(val.definition?.lifecycle, val.definition?.outputs)
+    form.definition.methods = (val.definition?.methods || []).map((m) => ({
+      ...m,
+      paramsStr: JSON.stringify(m.params || []),
+      __key: crypto.randomUUID()
+    }))
+
+    form.definition.inputs = Array.isArray(val.definition?.inputs)
+      ? val.definition!.inputs!.filter(item => item.name).map(item => ({ name: item.name, label: item.label || item.name }))
+      : []
+
+    form.definition.outputs = Array.isArray(val.definition?.outputs)
+      ? val.definition!.outputs!.filter(item => item.name).map(item => ({ name: item.name, label: item.label || item.name }))
+      : []
+
     ensureEditorKeys()
   } else {
-    // Reset defaults
     form.name = ''
     form.code = ''
     form.description = ''
     form.icon = 'Box'
-    form.definition = { properties: [], inputs: [], outputs: [], methods: [] } as ComponentDefinitionEditor
-    if (store.selectedCategoryId) {
-      form.categoryId = store.selectedCategoryId
+    form.definition = {
+      properties: [],
+      lifecycle: [],
+      methods: [],
+      inputs: [],
+      outputs: []
     }
+    if (store.selectedCategoryId) form.categoryId = store.selectedCategoryId
     ensureEditorKeys()
   }
 }, { immediate: true })
 
-// Definition Actions
 const addProperty = () => {
-  form.definition.properties.push({
-    __key: crypto.randomUUID(),
+  form.definition.properties.push(normalizePropertyEditor({
     name: '',
     label: '',
-    type: 'string',
+    formType: 'input',
     required: false,
-    options: [],
-    optionsText: '[]'
-  })
+    disabled: false,
+    options: []
+  }))
 }
+
 const removeProperty = (idx: number) => form.definition.properties.splice(idx, 1)
 
-const addInput = () => {
-  form.definition.inputs.push({ __key: crypto.randomUUID(), name: '', label: '' })
+const handleFormTypeChange = (row: PropertyEditorDef) => {
+  row.type = formTypeToLegacy[row.formType || 'input']
+  if (row.formType === 'upload') {
+    row.uploadConfig = row.uploadConfig || { accept: [], multiple: false, limit: 1 }
+    row.uploadAcceptText = (row.uploadConfig.accept || []).join(',')
+  }
+  if (['select', 'radio', 'checkbox'].includes(row.formType || '')) {
+    row.optionConfig = row.optionConfig || { keyField: 'key', valueField: 'value', labelField: 'label' }
+    row.options = Array.isArray(row.options) ? row.options : []
+    row.optionsText = JSON.stringify(row.options, null, 2)
+  }
 }
-const removeInput = (idx: number) => form.definition.inputs.splice(idx, 1)
 
-const addOutput = () => {
-  form.definition.outputs.push({ __key: crypto.randomUUID(), name: '', label: '' })
+const updateFormProps = (row: PropertyEditorDef) => {
+  try {
+    row.formProps = JSON.parse(row.formPropsText || '{}') as Record<string, unknown>
+    row.formPropsError = ''
+  } catch {
+    row.formPropsError = 'FormProps JSON 格式错误'
+  }
 }
-const removeOutput = (idx: number) => form.definition.outputs.splice(idx, 1)
+
+const updateUploadAccept = (row: PropertyEditorDef) => {
+  const items = (row.uploadAcceptText || '').split(',').map(v => v.trim()).filter(Boolean)
+  row.uploadConfig = row.uploadConfig || {}
+  row.uploadConfig.accept = items
+  row.accept = items.join(',')
+}
+
+const updateOptions = (row: PropertyEditorDef) => {
+  try {
+    const parsed = JSON.parse(row.optionsText || '[]')
+    if (!Array.isArray(parsed)) {
+      row.optionsError = '选项必须是数组'
+      return
+    }
+    row.options = parsed.map((item, index) => {
+      if (typeof item !== 'object' || item === null) {
+        return { key: String(index), value: String(item), label: String(item), disabled: false }
+      }
+      const rec = item as Record<string, unknown>
+      const raw = rec.value ?? rec.key ?? index
+      const value = typeof raw === 'string' || typeof raw === 'number' || typeof raw === 'boolean' ? raw : String(raw)
+      return {
+        key: String(rec.key ?? index),
+        value,
+        label: String(rec.label ?? value),
+        disabled: Boolean(rec.disabled)
+      }
+    })
+    row.optionsError = ''
+  } catch {
+    row.optionsError = '选项 JSON 格式错误'
+  }
+}
+
+const formatOptions = (row: PropertyEditorDef) => {
+  updateOptions(row)
+  if (!row.optionsError) row.optionsText = JSON.stringify(row.options || [], null, 2)
+}
+
+const lifecycleToAdd = ref<LifecycleKey | ''>('')
+
+const availableLifecycleOptions = computed(() => {
+  const used = new Set(form.definition.lifecycle.map(item => item.key))
+  return lifecycleCatalogList.filter(item => !used.has(item.key))
+})
+
+watch(availableLifecycleOptions, (options) => {
+  if (!options.length) {
+    lifecycleToAdd.value = ''
+    return
+  }
+  if (!lifecycleToAdd.value || !options.some(item => item.key === lifecycleToAdd.value)) {
+    lifecycleToAdd.value = options[0].key
+  }
+}, { immediate: true })
+
+const lifecycleDefinitionOptions = computed(() =>
+  lifecycleCatalogList.map(item => ({
+    key: item.key,
+    name: item.name,
+    label: item.name,
+    desc: item.desc
+  }))
+)
+
+const updateLifecycleDefinitions = (definitions: Array<{ key: string; code?: string }>) => {
+  const existedKeyMap = new Map(form.definition.lifecycle.map(item => [item.key, item.__key]))
+  const existedCodeMap = new Map(form.definition.lifecycle.map(item => [item.key, item.code || '']))
+  const nextCodes = new Map<LifecycleKey, string>()
+  const nextKeys: LifecycleKey[] = []
+
+  definitions.forEach((item) => {
+    const key = item.key as LifecycleKey
+    if (!lifecycleCatalogMap.has(key)) return
+    if (nextKeys.includes(key)) return
+    nextKeys.push(key)
+    nextCodes.set(key, item.code ?? existedCodeMap.get(key) ?? '')
+  })
+
+  form.definition.lifecycle = nextKeys.map((key) => {
+    const meta = lifecycleCatalogMap.get(key)
+    return {
+      __key: existedKeyMap.get(key) || crypto.randomUUID(),
+      key,
+      label: meta?.name || key,
+      enabled: true,
+      description: meta?.desc || '',
+      code: nextCodes.get(key) || ''
+    }
+  })
+
+  if (lifecycleToAdd.value && !availableLifecycleOptions.value.some(item => item.key === lifecycleToAdd.value)) {
+    lifecycleToAdd.value = ''
+  }
+}
+
+const addLifecycle = () => {
+  const selectedKey = lifecycleToAdd.value || availableLifecycleOptions.value[0]?.key
+  if (!selectedKey) return
+  const meta = lifecycleCatalogMap.get(selectedKey)
+  if (!meta) return
+  if (form.definition.lifecycle.some(item => item.key === selectedKey)) return
+
+  form.definition.lifecycle.push({
+    __key: crypto.randomUUID(),
+    key: selectedKey,
+    label: meta.name,
+    enabled: true,
+    description: meta.desc,
+    code: ''
+  })
+  lifecycleToAdd.value = ''
+}
+
+const openLifecycleCodeEditor = (key: string, index: number) => {
+  const targetIndex = Number.isInteger(index) && index >= 0
+    ? index
+    : form.definition.lifecycle.findIndex(item => item.key === key)
+  const target = form.definition.lifecycle[targetIndex]
+  if (!target) return
+  lifecycleEditor.index = targetIndex
+  lifecycleEditor.code = target.code || ''
+  lifecycleEditor.language = 'java'
+  lifecycleEditor.visible = true
+}
+
+const saveLifecycleCodeEditor = () => {
+  const target = form.definition.lifecycle[lifecycleEditor.index]
+  if (!target) {
+    lifecycleEditor.visible = false
+    return
+  }
+  target.code = lifecycleEditor.code
+  lifecycleEditor.visible = false
+}
 
 const addMethod = () => {
   form.definition.methods.push({ __key: crypto.randomUUID(), name: '', label: '', params: [], paramsStr: '[]' })
@@ -521,52 +935,84 @@ const addMethod = () => {
 const removeMethod = (idx: number) => form.definition.methods.splice(idx, 1)
 
 const updateParams = (row: MethodEditorDef) => {
-  try {
-    row.params = JSON.parse(row.paramsStr || '[]')
-  } catch (e) {
-    // ignore or show error
-  }
+  try { row.params = JSON.parse(row.paramsStr || '[]') } catch { /* ignore */ }
 }
 
-const updateOptions = (row: PropertyEditorDef) => {
-  try {
-    row.options = JSON.parse(row.optionsText || '[]')
-  } catch (e) {
-    // ignore or show error
-  }
+const openMethodCodeEditor = (index: number) => {
+  const target = form.definition.methods[index]
+  if (!target) return
+  methodEditor.index = index
+  methodEditor.code = target.code || ''
+  methodEditor.language = target.language || 'java'
+  methodEditor.visible = true
 }
 
-// Save
+const saveMethodCodeEditor = () => {
+  const target = form.definition.methods[methodEditor.index]
+  if (!target) {
+    methodEditor.visible = false
+    return
+  }
+  target.code = methodEditor.code
+  target.language = methodEditor.language
+  methodEditor.visible = false
+}
+
 const handleSave = async () => {
   if (!form.name || !form.code) {
     ElMessage.warning('请填写名称和代码')
     return
   }
-  
+
   saving.value = true
   try {
-    // Clean up definition
+    const lifecycle = form.definition.lifecycle.map(item => ({
+      key: item.key,
+      label: item.label,
+      enabled: item.enabled ?? false,
+      description: item.description,
+      code: item.code
+    }))
+
+    const outputs: ComponentOutputDef[] = lifecycle
+      .filter(item => item.enabled)
+      .map(item => ({ name: item.key, label: item.label }))
+
+    const inputs: ComponentInputDef[] = (form.definition.inputs || [])
+      .filter(item => item.name)
+      .map(item => ({ name: item.name, label: item.label || item.name }))
+
     const definition: ComponentDefinition = {
       properties: form.definition.properties.map((p) => ({
         name: p.name,
         label: p.label,
-        type: p.type,
+        type: formTypeToLegacy[p.formType || 'input'],
+        formType: p.formType,
         required: p.required,
+        disabled: p.disabled,
         default: p.default,
+        formProps: p.formProps,
+        uploadConfig: p.uploadConfig,
+        layout: p.layout,
         options: p.options,
+        optionConfig: p.optionConfig,
         description: p.description,
         accept: p.accept
       })),
-      inputs: form.definition.inputs,
-      outputs: form.definition.outputs,
+      lifecycle,
       methods: form.definition.methods.map((m) => ({
         name: m.name,
         label: m.label,
         params: m.params,
-        returns: m.returns
-      }))
+        returnType: m.returnType,
+        returns: m.returnType || m.returns,
+        language: m.language,
+        code: m.code
+      })),
+      inputs,
+      outputs
     }
-    
+
     if (isEdit.value) {
       await store.updateComponent(form.id, {
         name: form.name,
@@ -576,7 +1022,7 @@ const handleSave = async () => {
         backgroundColor: form.backgroundColor,
         titleColor: form.titleColor,
         titlePosition: form.titlePosition,
-        categoryId: form.categoryId || undefined, // undefined to not update if null? Or allow clearing? Types say string | null.
+        categoryId: form.categoryId || undefined,
         scope: form.scope,
         definition,
         changeSummary: changeSummary.value
@@ -598,8 +1044,9 @@ const handleSave = async () => {
       })
       ElMessage.success('创建成功')
     }
+
     emit('saved')
-  } catch (e) {
+  } catch {
     ElMessage.error('保存失败')
   } finally {
     saving.value = false
@@ -636,7 +1083,7 @@ const handleSave = async () => {
   }
   
   .basic-form {
-    max-width: 800px;
+    max-width: 640px;
   }
   
   .icon-btn {
@@ -678,6 +1125,31 @@ const handleSave = async () => {
   
   .def-toolbar {
     margin-bottom: 12px;
+  }
+
+  .method-add-toolbar {
+    margin-top: 14px;
+  }
+
+  .method-add-btn {
+    display: block;
+    width: 100%;
+  }
+
+  .lifecycle-toolbar {
+    display: flex;
+    flex-direction: row;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .lifecycle-add-select {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .lifecycle-add-btn {
+    flex-shrink: 0;
   }
 
   .def-card-list {

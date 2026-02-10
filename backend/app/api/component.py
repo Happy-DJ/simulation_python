@@ -4,7 +4,7 @@ Component Management API endpoints
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_, or_
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 import uuid
 import json
 
@@ -26,6 +26,255 @@ from ..models.schemas import (
     ComponentDefinition
 )
 from .sse import broadcast_category_update, broadcast_component_change, broadcast_category_change
+
+
+DEFAULT_LIFECYCLE = [
+    {"key": "init", "label": "INITIALIZE", "enabled": True, "description": "组件实例化时"},
+    {"key": "start", "label": "START", "enabled": True, "description": "仿真开始时"},
+    {"key": "update", "label": "UPDATE", "enabled": True, "description": "仿真时钟推进时"},
+    {"key": "lateUpdate", "label": "LATEUPDATE", "enabled": True, "description": "Update 完成后"},
+    {"key": "pause", "label": "PAUSE", "enabled": True, "description": "仿真暂停时"},
+    {"key": "resume", "label": "RESUME", "enabled": True, "description": "仿真恢复时"},
+    {"key": "stop", "label": "STOP", "enabled": True, "description": "仿真停止时"},
+    {"key": "destroy", "label": "DESTROY", "enabled": True, "description": "组件销毁时"},
+    {"key": "entityCreated", "label": "ENTITY_CREATED", "enabled": True, "description": "实体创建时"},
+    {"key": "entityDestroyed", "label": "ENTITY_DESTROYED", "enabled": True, "description": "实体销毁时"},
+    {"key": "flowCondition", "label": "FLOW_CONDITION", "enabled": True, "description": "流程条件触发时"}
+]
+
+
+LEGACY_TO_FORM_TYPE = {
+    "string": "input",
+    "number": "input-number",
+    "boolean": "switch",
+    "select": "select",
+    "file": "upload",
+    "json": "json-editor",
+    "component_ref": "component-ref",
+    "image_source_ref": "image-source-ref",
+    "conditions": "conditions"
+}
+
+FORM_TO_LEGACY_TYPE = {value: key for key, value in LEGACY_TO_FORM_TYPE.items()}
+
+
+def _default_lifecycle() -> List[Dict[str, Any]]:
+    return [dict(item) for item in DEFAULT_LIFECYCLE]
+
+
+def _normalize_property_definition(prop: Dict[str, Any]) -> Dict[str, Any]:
+    normalized = dict(prop or {})
+
+    legacy_type = normalized.get("type")
+    form_type = normalized.get("formType") or LEGACY_TO_FORM_TYPE.get(legacy_type, "input")
+    normalized["formType"] = form_type
+    normalized["type"] = legacy_type or FORM_TO_LEGACY_TYPE.get(form_type, "string")
+
+    if form_type == "upload":
+        upload_config = dict(normalized.get("uploadConfig") or {})
+
+        accept_from_upload = upload_config.get("accept")
+        accept_from_legacy = normalized.get("accept")
+
+        if "accept" not in upload_config and accept_from_legacy:
+            if isinstance(accept_from_legacy, str):
+                accepts = [item.strip() for item in accept_from_legacy.split(",") if item.strip()]
+                upload_config["accept"] = accepts if accepts else [accept_from_legacy]
+            elif isinstance(accept_from_legacy, list):
+                upload_config["accept"] = [str(item) for item in accept_from_legacy if item is not None]
+
+        if not normalized.get("accept") and isinstance(accept_from_upload, list) and accept_from_upload:
+            normalized["accept"] = ",".join(str(item) for item in accept_from_upload)
+
+        normalized["uploadConfig"] = upload_config
+
+    options = normalized.get("options")
+    if isinstance(options, list):
+        normalized_options = []
+        for idx, option in enumerate(options):
+            if isinstance(option, dict):
+                value = option.get("value")
+                if value is None:
+                    value = option.get("key", idx)
+                normalized_options.append({
+                    "key": str(option.get("key") or idx),
+                    "value": value,
+                    "label": option.get("label") or str(value),
+                    "disabled": bool(option.get("disabled", False))
+                })
+            else:
+                normalized_options.append({
+                    "key": str(idx),
+                    "value": option,
+                    "label": str(option),
+                    "disabled": False
+                })
+        normalized["options"] = normalized_options
+
+    return normalized
+
+
+def _normalize_method_definition(method: Dict[str, Any]) -> Dict[str, Any]:
+    normalized = dict(method or {})
+    normalized["returnType"] = normalized.get("returnType") or normalized.get("returns") or "void"
+    normalized["returns"] = normalized.get("returns") or normalized.get("returnType")
+
+    params = normalized.get("params")
+    normalized_params: List[Dict[str, Any]] = []
+    if isinstance(params, list):
+        for param in params:
+            if isinstance(param, dict):
+                normalized_params.append({
+                    "name": param.get("name", ""),
+                    "type": param.get("type", "any"),
+                    "required": bool(param.get("required", False)),
+                    "default": param.get("default"),
+                    "description": param.get("description")
+                })
+            elif isinstance(param, str):
+                normalized_params.append({"name": param, "type": "any", "required": False})
+    normalized["params"] = normalized_params
+
+    if normalized.get("language") not in ["java", "python", "javascript"]:
+        normalized["language"] = "java"
+    normalized["code"] = normalized.get("code") or ""
+
+    return normalized
+
+
+def _normalize_component_definition_dict(definition: Dict[str, Any] | None) -> Dict[str, Any]:
+    raw = dict(definition or {})
+
+    properties = raw.get("properties") if isinstance(raw.get("properties"), list) else []
+    methods = raw.get("methods") if isinstance(raw.get("methods"), list) else []
+    inputs = raw.get("inputs") if isinstance(raw.get("inputs"), list) else []
+    outputs = raw.get("outputs") if isinstance(raw.get("outputs"), list) else []
+
+    lifecycle = raw.get("lifecycle") if isinstance(raw.get("lifecycle"), list) else []
+    if not lifecycle:
+        lifecycle = []
+        output_name_set = {
+            out.get("name")
+            for out in outputs
+            if isinstance(out, dict) and out.get("name")
+        }
+        for hook in _default_lifecycle():
+            matched_output = next(
+                (
+                    out for out in outputs
+                    if isinstance(out, dict) and out.get("name") == hook["key"]
+                ),
+                None
+            )
+            lifecycle.append({
+                "key": hook["key"],
+                "label": matched_output.get("label") if isinstance(matched_output, dict) and matched_output.get("label") else hook["label"],
+                "enabled": hook["key"] in output_name_set if outputs else bool(hook.get("enabled", True)),
+                "description": hook.get("description")
+            })
+
+    default_lifecycle_map = {item["key"]: item for item in _default_lifecycle()}
+    normalized_lifecycle: List[Dict[str, Any]] = []
+    existed_keys = set()
+    for hook in lifecycle:
+        if not isinstance(hook, dict):
+            continue
+        key = hook.get("key")
+        if not key or key in existed_keys:
+            continue
+        existed_keys.add(key)
+        default_hook = default_lifecycle_map.get(key)
+        normalized_lifecycle.append({
+            "key": key,
+            "label": hook.get("label") or (default_hook["label"] if default_hook else key),
+            "enabled": bool(hook.get("enabled", True)),
+            "description": hook.get("description") or (default_hook.get("description") if default_hook else None)
+        })
+
+    if not normalized_lifecycle:
+        normalized_lifecycle = _default_lifecycle()
+
+    lifecycle_output_map = {
+        hook["key"]: {
+            "name": hook["key"],
+            "label": hook.get("label") or hook["key"]
+        }
+        for hook in normalized_lifecycle
+        if hook.get("enabled", True)
+    }
+
+    normalized_outputs = list(lifecycle_output_map.values())
+
+    # 双轨兼容：保留 legacy outputs 自定义输出（非生命周期 key）
+    for output in outputs:
+        if not isinstance(output, dict):
+            continue
+        output_name = output.get("name")
+        if not output_name:
+            continue
+        if output_name in lifecycle_output_map:
+            continue
+        normalized_outputs.append({
+            "name": output_name,
+            "label": output.get("label") or output_name
+        })
+
+    normalized_inputs = []
+    for item in inputs:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name")
+        if not name:
+            continue
+        normalized_inputs.append({
+            "name": name,
+            "label": item.get("label") or name
+        })
+
+    return {
+        "properties": [_normalize_property_definition(p) for p in properties if isinstance(p, dict)],
+        "lifecycle": normalized_lifecycle,
+        "methods": [_normalize_method_definition(m) for m in methods if isinstance(m, dict)],
+        "inputs": normalized_inputs,
+        "outputs": normalized_outputs
+    }
+
+
+def _normalize_definition_payload(definition: Any) -> Dict[str, Any]:
+    if isinstance(definition, str):
+        try:
+            parsed = json.loads(definition)
+        except json.JSONDecodeError:
+            parsed = {}
+    elif isinstance(definition, dict):
+        parsed = definition
+    elif hasattr(definition, "model_dump"):
+        parsed = definition.model_dump()
+    else:
+        parsed = {}
+
+    if not isinstance(parsed, dict):
+        parsed = {}
+
+    return _normalize_component_definition_dict(parsed)
+
+
+def _dump_normalized_definition(definition: Any) -> str:
+    normalized = _normalize_definition_payload(definition)
+    return json.dumps(normalized, ensure_ascii=False)
+
+
+def _component_to_response(component: ComponentModel) -> Dict[str, Any]:
+    data = component.to_dict()
+    data["definition"] = _normalize_definition_payload(data.get("definition"))
+    return data
+
+
+def _version_to_response(version: ComponentVersionModel) -> Dict[str, Any]:
+    data = version.to_dict()
+    data["definition"] = _normalize_definition_payload(data.get("definition"))
+    return data
+
 
 router = APIRouter()
 
@@ -419,7 +668,7 @@ async def migrate_builtin_components():
                     scope=comp_data.get("scope", "common"),
                     status="enabled",
                     version=1,
-                    definition=json.dumps(comp_data["definition"]),
+                    definition=_dump_normalized_definition(comp_data["definition"]),
                     is_builtin=True  # Mark as builtin
                 )
                 db.add(component)
@@ -496,7 +745,7 @@ async def migrate_builtin_components():
                     scope=None,
                     status="enabled",
                     version=1,
-                    definition=json.dumps(comp_data["definition"]),
+                    definition=_dump_normalized_definition(comp_data["definition"]),
                     is_builtin=True
                 )
                 db.add(component)
@@ -792,7 +1041,7 @@ async def list_components(
     
     result = await db.execute(query)
     components = result.scalars().all()
-    return [c.to_dict() for c in components]
+    return [_component_to_response(c) for c in components]
 
 
 @router.post("", response_model=dict, status_code=status.HTTP_201_CREATED)
@@ -850,7 +1099,7 @@ async def create_component(
         scope=data.scope,
         status="enabled",
         version=1,
-        definition=json.dumps(data.definition.model_dump())
+        definition=_dump_normalized_definition(data.definition)
     )
     db.add(component)
     await db.flush()
@@ -870,7 +1119,7 @@ async def create_component(
     if data.categoryId:
         await _update_category_component_count(db, data.categoryId)
     
-    return component.to_dict()
+    return _component_to_response(component)
 
 
 @router.get("/{component_id}", response_model=dict)
@@ -888,7 +1137,7 @@ async def get_component(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Component '{component_id}' not found"
         )
-    return component.to_dict()
+    return _component_to_response(component)
 
 
 @router.put("/{component_id}", response_model=dict)
@@ -964,7 +1213,7 @@ async def update_component(
         db.add(version)
         
         # Update definition and increment version
-        component.definition = json.dumps(data.definition.model_dump())
+        component.definition = _dump_normalized_definition(data.definition)
         component.version += 1
     
     await db.flush()
@@ -976,7 +1225,7 @@ async def update_component(
         if component.category_id:
             await _update_category_component_count(db, component.category_id)
     
-    return component.to_dict()
+    return _component_to_response(component)
 
 
 @router.delete("/{component_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -1041,7 +1290,7 @@ async def update_component_status(
     
     component.status = data.status
     await db.flush()
-    return component.to_dict()
+    return _component_to_response(component)
 
 
 # ============ Version Endpoints ============
@@ -1068,7 +1317,7 @@ async def list_component_versions(
         .order_by(ComponentVersionModel.version.desc())
     )
     versions = result.scalars().all()
-    return [v.to_dict() for v in versions]
+    return [_version_to_response(v) for v in versions]
 
 
 @router.put("/{component_id}/versions/{version}", response_model=dict)
@@ -1121,7 +1370,7 @@ async def switch_component_version(
     component.version += 1
     
     await db.flush()
-    return component.to_dict()
+    return _component_to_response(component)
 
 
 # ============ Helper Functions ============

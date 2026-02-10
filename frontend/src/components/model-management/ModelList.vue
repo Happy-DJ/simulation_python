@@ -69,12 +69,14 @@
               <div class="card-name" :title="model.name">{{ model.name }}</div>
               <div class="card-meta">
                 <span>{{ formatFileSize(model.fileSize) }}</span>
+                <span class="version-text">v{{ model.version }}</span>
                 <el-tag v-if="model.status === 'enabled'" size="small" type="success" effect="plain">启用</el-tag>
                 <el-tag v-else size="small" type="info" effect="plain">禁用</el-tag>
               </div>
             </div>
             <div class="card-footer" @click.stop>
               <el-button link size="small" type="primary" @click="$emit('preview', model)">预览</el-button>
+              <el-button link size="small" type="warning" @click="$emit('edit', model)">编辑</el-button>
               <el-button link size="small" type="danger" @click="handleDelete(model)">删除</el-button>
             </div>
           </div>
@@ -116,6 +118,11 @@
       <el-table-column label="大小" width="100">
         <template #default="{ row }">{{ formatFileSize(row.fileSize) }}</template>
       </el-table-column>
+      <el-table-column label="版本" width="90" align="center">
+        <template #default="{ row }">
+          <el-tag size="small" type="warning" effect="plain">v{{ row.version }}</el-tag>
+        </template>
+      </el-table-column>
       <el-table-column label="状态" width="80" align="center">
         <template #default="{ row }">
           <el-tag :type="row.status === 'enabled' ? 'success' : 'info'" size="small">
@@ -123,9 +130,10 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="120" align="right" fixed="right">
+      <el-table-column label="操作" width="170" align="right" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click.stop="$emit('preview', row)">预览</el-button>
+          <el-button link type="warning" @click.stop="$emit('edit', row)">编辑</el-button>
           <el-button link type="danger" @click.stop="handleDelete(row)">删除</el-button>
         </template>
       </el-table-column>
@@ -135,7 +143,7 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { Search, Grid, List, Upload, Box, MoreFilled } from '@element-plus/icons-vue'
+import { Search, Grid, List, Upload, Box } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useModelStore } from '@/stores/model'
 import type { Model3DItem } from '@/types'
@@ -147,6 +155,7 @@ const viewMode = ref<'card' | 'list'>('card')
 defineEmits<{
   (e: 'upload'): void
   (e: 'preview', model: Model3DItem): void
+  (e: 'edit', model: Model3DItem): void
 }>()
 
 const displayModels = computed(() => {

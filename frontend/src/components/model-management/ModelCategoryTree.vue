@@ -146,7 +146,6 @@ import type { ModelCategory } from '@/types'
 import type { VueIconComponent } from '@/types'
 
 const store = useModelStore()
-const treeRef = ref()
 const dialogVisible = ref(false)
 const editingCategory = ref<ModelCategory | null>(null)
 const parentIdForNew = ref<string | null>(null)

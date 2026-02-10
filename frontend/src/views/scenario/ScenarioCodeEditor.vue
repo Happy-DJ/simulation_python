@@ -1,11 +1,11 @@
 <template>
-  <el-dialog 
+  <el-dialog
     :model-value="visible"
     @update:model-value="$emit('update:visible', $event)"
-    title="代码编辑器" 
-    width="800px" 
-    class="code-editor-dialog" 
-    :close-on-click-modal="false" 
+    title="代码编辑器"
+    width="800px"
+    class="code-editor-dialog"
+    :close-on-click-modal="false"
     destroy-on-close
   >
     <template #header>
@@ -59,7 +59,7 @@ const props = defineProps<{
   code: string
   language: string
   hook: { type: string; index: number } | null
-  target: 'hook' | 'prop'
+  target: 'hook' | 'prop' | 'method'
   hookList: Array<{ key: string; label: string }>
 }>()
 
@@ -71,11 +71,13 @@ const emit = defineEmits<{
 }>()
 
 const editorTitle = computed(() => {
-  if (props.hook && props.target === 'hook') {
+  if (props.target === 'hook' && props.hook) {
     const found = props.hookList.find(h => h.key === props.hook?.type)
     return found?.label ?? ''
   }
-  return props.target === 'prop' ? '属性编辑' : ''
+  if (props.target === 'method') return '方法编辑'
+  if (props.target === 'prop') return '属性编辑'
+  return ''
 })
 
 const languageOptions = [

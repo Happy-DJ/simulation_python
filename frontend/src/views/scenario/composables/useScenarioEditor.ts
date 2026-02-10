@@ -3,6 +3,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import type LogicFlow from '@logicflow/core'
 import { getConditionOutputPorts, useScenarioConditions } from './useScenarioConditions'
 import { createDefaultHooks } from './utils'
+import { LIFECYCLE_CATALOG } from '@/utils/lifecycleCatalog'
 
 export const useScenarioEditor = (
   lfInstance: { value: LogicFlow | null },
@@ -21,22 +22,17 @@ export const useScenarioEditor = (
 
   const codeEditorVisible = ref(false)
   const editingHook = ref<{ type: string; index: number } | null>(null)
-  const editingTarget = ref<'hook' | 'prop'>('hook')
+  const editingTarget = ref<'hook' | 'prop' | 'method'>('hook')
   const editingCode = ref('')
   const editorLanguage = ref(localStorage.getItem('sc_editor_lang') || 'java')
 
   const { lastConditionOutputs } = useScenarioConditions()
 
-  const hookList = [
-    { key: 'init', label: 'Initialize', desc: '组件实例化时' },
-    { key: 'start', label: 'Start', desc: '仿真开始时' },
-    { key: 'update', label: 'Update', desc: '仿真时钟推进时' },
-    { key: 'lateUpdate', label: 'LateUpdate', desc: 'Update 完成后' },
-    { key: 'pause', label: 'Pause', desc: '仿真暂停时' },
-    { key: 'resume', label: 'Resume', desc: '仿真恢复时' },
-    { key: 'stop', label: 'Stop', desc: '仿真停止时' },
-    { key: 'destroy', label: 'Destroy', desc: '组件销毁时' }
-  ]
+  const hookList = LIFECYCLE_CATALOG.map((item) => ({
+    key: item.key,
+    label: item.name,
+    desc: item.desc
+  }))
 
   const showPropertyDrawer = computed({
     get: () => !!(selectedNode.value || selectedEdge.value),
@@ -154,6 +150,59 @@ export const useScenarioEditor = (
     return hookList.map((hook) => ({ name: hook.key, label: hook.label }))
   }
 
+  const getComponentOutputOptions = (componentType: string) => {
+    const comp = components.value.find((c) => c.id === componentType)
+    if (!comp) {
+      return getLifecycleOutputs()
+    }
+
+    const lifecycleDefs = Array.isArray(comp.definition?.lifecycle) ? comp.definition.lifecycle : []
+    const lifecycleMap = new Map(
+      lifecycleDefs
+        .filter((item: any) => item?.enabled === true && typeof item?.key === 'string')
+        .map((item: any) => [item.key, item])
+    )
+
+    const lifecycleOutputs = hookList
+      .filter((hook) => lifecycleMap.has(hook.key))
+      .map((hook) => {
+        const lifecycle = lifecycleMap.get(hook.key) as { label?: string } | undefined
+        return {
+          name: hook.key,
+          label: lifecycle?.label || hook.label
+        }
+      })
+
+    if (lifecycleOutputs.length > 0) {
+      return lifecycleOutputs
+    }
+
+    const legacyOutputs = Array.isArray(comp.definition?.outputs)
+      ? comp.definition.outputs
+      : Array.isArray(comp.outputs)
+        ? comp.outputs
+        : []
+
+    if (legacyOutputs.length > 0) {
+      return legacyOutputs.map((item: any) => ({
+        name: item?.name,
+        label: item?.label || item?.name
+      })).filter((item: any) => !!item.name)
+    }
+
+    return getLifecycleOutputs()
+  }
+
+  const getNodeOutputOptions = (nodeId: string) => {
+    if (!lfInstance.value) return []
+    const node = lfInstance.value.getNodeModelById(nodeId)
+    if (!node) return []
+    if ((node.type as string) === 'condition_judgment') {
+      return getConditionOutputPorts(node.properties as Record<string, any>)
+    }
+    return getComponentOutputOptions(node.type as string)
+  }
+
   const updateEdgeConfig = () => {
     if (!selectedEdge.value || !lfInstance.value) return
     if (isSyncingEdgePorts.value) return
@@ -167,7 +216,7 @@ export const useScenarioEditor = (
       const outputs = getConditionOutputPorts(sourceNode?.properties as Record<string, any>)
       label = outputs.find((item: any) => item.name === outputPort)?.label || outputPort
     } else {
-      const outputs = getLifecycleOutputs()
+      const outputs = getNodeOutputOptions(selectedEdge.value.sourceNodeId)
       label = outputs.find((item: any) => item.name === outputPort)?.label || outputPort
     }
     edgeModel.updateText(label)
@@ -226,12 +275,19 @@ export const useScenarioEditor = (
     confirmDeleteSelected()
   }
 
-  const openCodeEditor = (key: string, idx: number, target: 'hook' | 'prop' = 'hook') => {
+  const openCodeEditor = (key: string, idx: number, target: 'hook' | 'prop' | 'method' = 'hook') => {
     if (!selectedNode.value) return
     editingHook.value = { type: key, index: idx }
     editingTarget.value = target
     if (target === 'hook') {
       editingCode.value = selectedNode.value.properties.hooks?.[key] || ''
+    } else if (target === 'method') {
+      const methods = Array.isArray(selectedNode.value.properties.methods)
+        ? selectedNode.value.properties.methods
+        : []
+      const method = methods[idx] || methods.find((item: any) => item?.name === key)
+      editingCode.value = method?.code || ''
+      editorLanguage.value = method?.language || editorLanguage.value || 'java'
     } else {
       editingCode.value = selectedNode.value.properties[key] || ''
     }
@@ -245,6 +301,17 @@ export const useScenarioEditor = (
           selectedNode.value.properties.hooks = createDefaultHooks()
         }
         selectedNode.value.properties.hooks[editingHook.value.type] = editingCode.value
+      } else if (editingTarget.value === 'method') {
+        if (!Array.isArray(selectedNode.value.properties.methods)) {
+          selectedNode.value.properties.methods = []
+        }
+        const methods = selectedNode.value.properties.methods
+        const index = editingHook.value.index
+        const target = methods[index] || methods.find((item: any) => item?.name === editingHook.value?.type)
+        if (target) {
+          target.code = editingCode.value
+          target.language = editorLanguage.value
+        }
       } else {
         selectedNode.value.properties[editingHook.value.type] = editingCode.value
         updateNodeData()
@@ -340,13 +407,7 @@ export const useScenarioEditor = (
     await nextTick()
     
     const getOutputs = (nodeId: string) => {
-       if (!lfInstance.value) return []
-       const node = lfInstance.value.getNodeModelById(nodeId)
-       if (!node) return []
-       if ((node.type as string) === 'condition_judgment') {
-          return getConditionOutputPorts(node.properties as Record<string, any>)
-       }
-       return getLifecycleOutputs()
+      return getNodeOutputOptions(nodeId)
     }
     
     const getInputs = (nodeId: string) => {
@@ -400,8 +461,8 @@ export const useScenarioEditor = (
        const outputs = getConditionOutputPorts(sourceNode?.properties as Record<string, any>)
        label = outputs.find((item: any) => item.name === outputPort)?.label || outputPort
     } else {
-       const outputs = getLifecycleOutputs()
-       label = outputs.find((item: any) => item.name === outputPort)?.label || 'Start'
+       const outputs = getNodeOutputOptions(data.sourceNodeId)
+       label = outputs.find((item: any) => item.name === outputPort)?.label || outputPort
     }
     
     edgeModel.updateText(label)

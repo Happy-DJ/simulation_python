@@ -7,6 +7,7 @@
       <ModelList
         @upload="$emit('upload')"
         @preview="(m) => $emit('preview', m)"
+        @edit="(m) => $emit('edit', m)"
       />
     </div>
   </div>
@@ -20,6 +21,7 @@ import type { Model3DItem } from '@/types'
 defineEmits<{
   (e: 'upload'): void
   (e: 'preview', model: Model3DItem): void
+  (e: 'edit', model: Model3DItem): void
 }>()
 </script>
 

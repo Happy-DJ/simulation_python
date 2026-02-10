@@ -1,11 +1,36 @@
 import { defineStore } from "pinia"
 import api from "@/api"
 import { getComponentSSE, disconnectComponentSSE } from "@/utils/sse"
-import type { ComponentCategory, ComponentItem, ComponentVersion, ComponentDefinition, SSECategoryCountUpdate } from "@/types"
+import type {
+  ComponentCategory,
+  ComponentItem,
+  ComponentVersion,
+  ComponentDefinition,
+  SSECategoryCountUpdate
+} from "@/types"
 import { CATEGORY_LABEL_MAP } from "@/utils/componentLabels"
 
 interface CategoryTreeNode extends ComponentCategory {
   children: CategoryTreeNode[]
+}
+
+const normalizeDefinition = (definition?: ComponentDefinition): ComponentDefinition => {
+  const normalized: ComponentDefinition = {
+    properties: Array.isArray(definition?.properties) ? definition!.properties : [],
+    lifecycle: Array.isArray(definition?.lifecycle) ? definition!.lifecycle : [],
+    methods: Array.isArray(definition?.methods) ? definition!.methods : [],
+    inputs: Array.isArray(definition?.inputs) ? definition!.inputs : []
+  }
+
+  const lifecycleOutputs = (normalized.lifecycle || [])
+    .filter((item) => item.enabled !== false)
+    .map((item) => ({ name: item.key, label: item.label }))
+
+  normalized.outputs = Array.isArray(definition?.outputs) && definition!.outputs!.length
+    ? definition!.outputs
+    : lifecycleOutputs
+
+  return normalized
 }
 
 export const useComponentStore = defineStore("component", {
@@ -40,7 +65,7 @@ export const useComponentStore = defineStore("component", {
 
     componentsByScope(): (scope: "init" | "sim") => ComponentItem[] {
       return (scope: "init" | "sim") => {
-        return this.enabledComponents.filter(c => 
+        return this.enabledComponents.filter(c =>
           c.type === "scenario" && (c.scope === scope || c.scope === "common")
         )
       }
@@ -103,10 +128,13 @@ export const useComponentStore = defineStore("component", {
         if (params?.categoryId) queryParams.append("category_id", params.categoryId)
         if (params?.scope) queryParams.append("scope", params.scope)
         if (params?.status) queryParams.append("status_filter", params.status)
-        
+
         const queryString = queryParams.toString()
         const res: ComponentItem[] = await api.get(`/api/components${queryString ? `?${queryString}` : ""}`)
-        this.components = res || []
+        this.components = (res || []).map((item) => ({
+          ...item,
+          definition: normalizeDefinition(item.definition)
+        }))
       } finally {
         this.loading = false
       }
@@ -128,9 +156,12 @@ export const useComponentStore = defineStore("component", {
       const res: ComponentItem = await api.post("/api/components", {
         ...payload,
         type: this.currentType,
-        definition: payload.definition || { properties: [], inputs: [], outputs: [], methods: [] }
+        definition: normalizeDefinition(payload.definition)
       })
-      this.components.unshift(res)
+      this.components.unshift({
+        ...res,
+        definition: normalizeDefinition(res.definition)
+      })
       return res
     },
 
@@ -149,9 +180,18 @@ export const useComponentStore = defineStore("component", {
       definition?: ComponentDefinition
       changeSummary?: string
     }) {
-      const res: ComponentItem = await api.put(`/api/components/${id}`, payload)
+      const normalizedPayload = {
+        ...payload,
+        definition: payload.definition ? normalizeDefinition(payload.definition) : undefined
+      }
+      const res: ComponentItem = await api.put(`/api/components/${id}`, normalizedPayload)
       const idx = this.components.findIndex(c => c.id === id)
-      if (idx > -1) this.components[idx] = res
+      if (idx > -1) {
+        this.components[idx] = {
+          ...res,
+          definition: normalizeDefinition(res.definition)
+        }
+      }
       return res
     },
 
@@ -169,7 +209,10 @@ export const useComponentStore = defineStore("component", {
 
     async fetchVersions(componentId: string) {
       const res: ComponentVersion[] = await api.get(`/api/components/${componentId}/versions`)
-      this.versions = res || []
+      this.versions = (res || []).map((item) => ({
+        ...item,
+        definition: normalizeDefinition(item.definition)
+      }))
       return res
     },
 
@@ -178,7 +221,12 @@ export const useComponentStore = defineStore("component", {
         changeSummary: changeSummary || `切换到版本 V${version}`
       })
       const idx = this.components.findIndex(c => c.id === componentId)
-      if (idx > -1) this.components[idx] = res
+      if (idx > -1) {
+        this.components[idx] = {
+          ...res,
+          definition: normalizeDefinition(res.definition)
+        }
+      }
       return res
     },
 
@@ -194,9 +242,9 @@ export const useComponentStore = defineStore("component", {
     // SSE connection management
     connectSSE() {
       if (this.sseConnected) return
-      
+
       const sse = getComponentSSE()
-      
+
       sse.on<SSECategoryCountUpdate>('category_count_update', (message) => {
         const { categoryId, componentCount } = message.data
         const category = this.categories.find(c => c.id === categoryId)
@@ -204,32 +252,32 @@ export const useComponentStore = defineStore("component", {
           category.componentCount = componentCount
         }
       })
-      
+
       // Handle component changes
       sse.on<void>('component_create', () => {
         this.fetchComponents({ type: this.currentType })
       })
-      
+
       sse.on<void>('component_update', () => {
         this.fetchComponents({ type: this.currentType })
       })
-      
+
       sse.on<void>('component_delete', () => {
         this.fetchComponents({ type: this.currentType })
       })
-      
+
       sse.on<void>('category_create', () => {
         this.fetchCategories(this.currentType)
       })
-      
+
       sse.on<void>('category_update', () => {
         this.fetchCategories(this.currentType)
       })
-      
+
       sse.on<void>('category_delete', () => {
         this.fetchCategories(this.currentType)
       })
-      
+
       sse.connect()
       this.sseConnected = true
     },
@@ -272,7 +320,7 @@ function buildTree(categories: ComponentCategory[], components: ComponentItem[])
     node.componentCount = selfCount + childrenCount
     return node.componentCount
   }
-  
+
   roots.forEach(root => calculateTotalCount(root))
 
   return roots

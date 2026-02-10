@@ -130,20 +130,62 @@ export interface ComponentCategory {
   children?: ComponentCategory[]
 }
 
+export type ComponentFormType =
+  | 'input'
+  | 'textarea'
+  | 'input-number'
+  | 'switch'
+  | 'select'
+  | 'radio'
+  | 'checkbox'
+  | 'upload'
+  | 'json-editor'
+  | 'component-ref'
+  | 'image-source-ref'
+  | 'conditions'
+
 export interface ComponentPropertyOption {
-  value: string
+  key?: string
+  value: string | number | boolean
   label: string
+  disabled?: boolean
+}
+
+export interface ComponentPropertyLayout {
+  groupKey?: string
+  groupTitle?: string
+  span?: number
+  row?: number
+  inline?: boolean
+}
+
+export interface ComponentPropertyUploadConfig {
+  accept?: string[]
+  multiple?: boolean
+  limit?: number
+}
+
+export interface ComponentPropertyOptionConfig {
+  keyField?: string
+  valueField?: string
+  labelField?: string
 }
 
 export interface ComponentPropertyDef {
   name: string
   label: string
-  type: string // string, number, boolean, select, file, json, component_ref, image_source_ref, conditions
+  type?: string // deprecated: legacy type
+  formType?: ComponentFormType
   required?: boolean
+  disabled?: boolean
   default?: unknown
+  formProps?: Record<string, unknown>
+  uploadConfig?: ComponentPropertyUploadConfig
+  layout?: ComponentPropertyLayout
   options?: ComponentPropertyOption[]
+  optionConfig?: ComponentPropertyOptionConfig
   description?: string
-  accept?: string
+  accept?: string // deprecated: legacy file accept
 }
 
 export interface ComponentInputDef {
@@ -156,18 +198,51 @@ export interface ComponentOutputDef {
   label: string
 }
 
+export interface ComponentLifecycleDef {
+  key:
+    | 'init'
+    | 'start'
+    | 'update'
+    | 'lateUpdate'
+    | 'pause'
+    | 'resume'
+    | 'stop'
+    | 'destroy'
+    | 'entityCreated'
+    | 'entityDestroyed'
+    | 'flowCondition'
+  label: string
+  enabled?: boolean
+  description?: string
+  code?: string
+}
+
+export type ComponentMethodReturnType = 'void' | 'string' | 'number' | 'boolean' | 'object' | 'array' | 'any'
+
+export interface ComponentMethodParamDef {
+  name: string
+  type: string
+  required?: boolean
+  default?: unknown
+  description?: string
+}
+
 export interface ComponentMethodDef {
   name: string
   label: string
-  params?: string[]
-  returns?: string
+  params?: ComponentMethodParamDef[]
+  returns?: string // deprecated: legacy field
+  returnType?: ComponentMethodReturnType
+  language?: 'java' | 'python' | 'javascript'
+  code?: string
 }
 
 export interface ComponentDefinition {
   properties: ComponentPropertyDef[]
-  inputs: ComponentInputDef[]
-  outputs: ComponentOutputDef[]
+  lifecycle?: ComponentLifecycleDef[]
   methods: ComponentMethodDef[]
+  inputs?: ComponentInputDef[] // deprecated: compatibility
+  outputs?: ComponentOutputDef[] // deprecated: compatibility
 }
 
 export interface ComponentItem {
@@ -425,6 +500,7 @@ export interface Model3DItem {
   fileFormat: string
   thumbnailPath?: string
   status: 'enabled' | 'disabled'
+  version: number
   tags: string[]
   createdAt?: string
   updatedAt?: string

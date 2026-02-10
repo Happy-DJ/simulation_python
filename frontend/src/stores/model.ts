@@ -75,6 +75,13 @@ export const useModelStore = defineStore('model', () => {
     return updated
   }
 
+  async function replaceModelFile(modelId: string, formData: FormData) {
+    const updated = await modelApi.replaceFile(modelId, formData)
+    const idx = models.value.findIndex(m => m.id === modelId)
+    if (idx !== -1) models.value[idx] = updated
+    return updated
+  }
+
   async function updateModel(id: string, data: Parameters<typeof modelApi.update>[1]) {
     const updated = await modelApi.update(id, data)
     const idx = models.value.findIndex(m => m.id === id)
@@ -107,6 +114,7 @@ export const useModelStore = defineStore('model', () => {
     reorderCategories,
     uploadModel,
     uploadThumbnail,
+    replaceModelFile,
     updateModel,
     deleteModel,
     selectCategory,

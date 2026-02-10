@@ -267,21 +267,52 @@ class ComponentCategoryResponse(BaseModel):
 # ============ Component Schemas ============
 
 class ComponentPropertyOption(BaseModel):
-    """Option for select type property"""
-    value: str
+    """Option for enum/select/radio/checkbox type property"""
+    key: Optional[str] = None
+    value: str | int | bool
     label: str
+    disabled: bool = False
+
+
+class ComponentPropertyLayout(BaseModel):
+    """Layout metadata for property form rendering"""
+    groupKey: Optional[str] = None
+    groupTitle: Optional[str] = None
+    span: Optional[int] = None
+    row: Optional[int] = None
+    inline: Optional[bool] = None
+
+
+class ComponentPropertyUploadConfig(BaseModel):
+    """Upload configuration for upload form type"""
+    accept: Optional[List[str]] = None
+    multiple: Optional[bool] = None
+    limit: Optional[int] = None
+
+
+class ComponentPropertyOptionConfig(BaseModel):
+    """Field mapping config for options JSON"""
+    keyField: Optional[str] = None
+    valueField: Optional[str] = None
+    labelField: Optional[str] = None
 
 
 class ComponentPropertyDef(BaseModel):
     """Component property definition"""
     name: str
     label: str
-    type: str  # string, number, boolean, select, file, json, component_ref, image_source_ref, conditions
+    type: Optional[str] = None  # legacy field
+    formType: Optional[str] = None
     required: bool = False
+    disabled: bool = False
     default: Any = None
+    formProps: Optional[Dict[str, Any]] = None
+    uploadConfig: Optional[ComponentPropertyUploadConfig] = None
+    layout: Optional[ComponentPropertyLayout] = None
     options: Optional[List[ComponentPropertyOption]] = None
+    optionConfig: Optional[ComponentPropertyOptionConfig] = None
     description: Optional[str] = None
-    accept: Optional[str] = None  # for file type
+    accept: Optional[str] = None  # legacy field
 
 
 class ComponentInputDef(BaseModel):
@@ -296,20 +327,42 @@ class ComponentOutputDef(BaseModel):
     label: str
 
 
+class ComponentLifecycleDef(BaseModel):
+    """Lifecycle hook definition for scenario flow outputs"""
+    key: str
+    label: str
+    enabled: Optional[bool] = True
+    description: Optional[str] = None
+    code: Optional[str] = None
+
+
+class ComponentMethodParamDef(BaseModel):
+    """Structured method param definition"""
+    name: str
+    type: str
+    required: Optional[bool] = False
+    default: Optional[Any] = None
+    description: Optional[str] = None
+
+
 class ComponentMethodDef(BaseModel):
     """Component method definition"""
     name: str
     label: str
-    params: Optional[List[str]] = None
-    returns: Optional[str] = None
+    params: Optional[List[ComponentMethodParamDef]] = None
+    returns: Optional[str] = None  # legacy field
+    returnType: Optional[str] = None
+    language: Optional[str] = None
+    code: Optional[str] = None
 
 
 class ComponentDefinition(BaseModel):
     """Component definition structure"""
     properties: List[ComponentPropertyDef] = []
-    inputs: List[ComponentInputDef] = []
-    outputs: List[ComponentOutputDef] = []
+    lifecycle: Optional[List[ComponentLifecycleDef]] = None
     methods: List[ComponentMethodDef] = []
+    inputs: List[ComponentInputDef] = []  # deprecated: compatibility only
+    outputs: List[ComponentOutputDef] = []  # deprecated: compatibility only
 
 
 class ComponentCreate(BaseModel):
@@ -425,6 +478,7 @@ class Model3DCreate(BaseModel):
     description: Optional[str] = None
     categoryId: Optional[str] = None
     tags: Optional[List[str]] = None
+    version: int = 1
 
 
 class Model3DUpdate(BaseModel):
@@ -435,6 +489,7 @@ class Model3DUpdate(BaseModel):
     categoryId: Optional[str] = None
     status: Optional[str] = Field(None, pattern="^(enabled|disabled)$")
     tags: Optional[List[str]] = None
+    version: Optional[int] = None
 
 
 class OfflineSimulationCreate(BaseModel):

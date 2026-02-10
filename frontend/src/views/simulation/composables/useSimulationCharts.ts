@@ -1,4 +1,5 @@
-import { computed, Ref } from "vue"
+import { computed } from "vue"
+import type { Ref } from "vue"
 import type { SimulationStatistics, SimulationHourlyData } from "@/types"
 
 export function useSimulationCharts(statistics: Ref<SimulationStatistics>) {

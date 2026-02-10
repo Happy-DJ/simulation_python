@@ -44,9 +44,17 @@ async def get_db() -> AsyncSession:
 
 
 async def init_db():
-    """Initialize database tables"""
+    """Initialize database tables and run lightweight migrations"""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+
+        # Ensure models_3d.version exists for older SQLite databases
+        table_info = await conn.exec_driver_sql("PRAGMA table_info(models_3d)")
+        existing_columns = {row[1] for row in table_info.fetchall()}
+        if "version" not in existing_columns:
+            await conn.exec_driver_sql(
+                "ALTER TABLE models_3d ADD COLUMN version INTEGER NOT NULL DEFAULT 1"
+            )
 
 
 async def close_db():
@@ -281,6 +289,7 @@ class Model3DModel(Base):
     file_format = Column(String(20), nullable=False)
     thumbnail_path = Column(String(255), nullable=True)
     status = Column(String(20), default="enabled")
+    version = Column(Integer, nullable=False, default=1)
     tags = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -298,6 +307,7 @@ class Model3DModel(Base):
             "fileFormat": self.file_format,
             "thumbnailPath": self.thumbnail_path,
             "status": self.status,
+            "version": self.version,
             "tags": json.loads(self.tags) if self.tags else [],
             "createdAt": self.created_at.isoformat() if self.created_at else None,
             "updatedAt": self.updated_at.isoformat() if self.updated_at else None

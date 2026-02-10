@@ -52,12 +52,20 @@ export const modelApi = {
     })
   },
 
+  replaceFile: (id: string, formData: FormData) => {
+    return api.post<unknown, Model3DItem>(`/api/models/${id}/file`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120000,
+    })
+  },
+
   update: (id: string, data: Partial<{
     name: string
     code: string
     description: string
     categoryId: string | null
     status: string
+    version: number
     tags: string[]
   }>) => api.put<unknown, Model3DItem>(`/api/models/${id}`, data),
 
