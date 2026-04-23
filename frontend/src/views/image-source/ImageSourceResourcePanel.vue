@@ -110,6 +110,7 @@ interface TreeNodeData {
   iconColor?: string
   backgroundColor?: string
   icon?: VueIconComponent
+  categoryCode?: string  // 分类代码，用于区分绑定点/绑定区域
   children?: TreeNodeData[]
   resource?: ResourceItem
 }
@@ -142,7 +143,10 @@ const getNodeIcon = (data: TreeNodeData): VueIconComponent => {
   if (data.isLeaf && data.icon) {
     return data.icon
   }
-  // Category node - check if expanded
+  // Category node - use category icon if available, otherwise folder
+  if (data.icon) {
+    return data.icon
+  }
   const isExpanded = expandedKeys.value.includes(data.id)
   return isExpanded ? FolderOpen : Folder
 }

@@ -3,7 +3,7 @@ SQLite database configuration and session management
 """
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
-from sqlalchemy import Column, String, DateTime, Text, Integer, Boolean
+from sqlalchemy import Column, String, DateTime, Text, Integer, Boolean, select
 from datetime import datetime
 import json
 
@@ -55,6 +55,9 @@ async def init_db():
             await conn.exec_driver_sql(
                 "ALTER TABLE models_3d ADD COLUMN version INTEGER NOT NULL DEFAULT 1"
             )
+
+    from .component_split_migration import migrate_component_split_data
+    await migrate_component_split_data()
 
 
 async def close_db():
@@ -233,6 +236,177 @@ class ComponentVersionModel(Base):
     definition = Column(Text, nullable=False, default="{}")  # JSON snapshot of component definition
     created_at = Column(DateTime, default=datetime.utcnow)
     
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "componentId": self.component_id,
+            "version": self.version,
+            "changeSummary": self.change_summary,
+            "definition": json.loads(self.definition) if self.definition else {},
+            "createdAt": self.created_at.isoformat() if self.created_at else None
+        }
+
+
+class ResourceComponentCategoryModel(Base):
+    """Resource component category model (split from component_categories)"""
+    __tablename__ = "resource_component_categories"
+
+    id = Column(String(36), primary_key=True)
+    name = Column(String(100), nullable=False)
+    code = Column(String(50), nullable=False, unique=True)
+    icon = Column(String(50), nullable=True, default="Folder")
+    icon_color = Column(String(20), nullable=True, default="#409EFF")
+    parent_id = Column(String(36), nullable=True)
+    sort_order = Column(Integer, default=0)
+    component_count = Column(Integer, default=0)
+    is_builtin = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "code": self.code,
+            "icon": self.icon,
+            "iconColor": self.icon_color,
+            "parentId": self.parent_id,
+            "sortOrder": self.sort_order,
+            "componentCount": self.component_count,
+            "isBuiltin": bool(self.is_builtin) if self.is_builtin is not None else False,
+            "createdAt": self.created_at.isoformat() if self.created_at else None,
+            "updatedAt": self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
+class ResourceComponentModel(Base):
+    """Resource component model (split from components where type=image_source)"""
+    __tablename__ = "resource_components"
+
+    id = Column(String(36), primary_key=True)
+    name = Column(String(100), nullable=False)
+    code = Column(String(50), nullable=False, unique=True)
+    description = Column(Text, nullable=True)
+    icon = Column(String(50), nullable=True, default="Box")
+    icon_color = Column(String(20), nullable=True, default="#409EFF")
+    category_id = Column(String(36), nullable=True)
+    status = Column(String(20), default="enabled")
+    version = Column(Integer, default=1)
+    definition = Column(Text, nullable=False, default="{}")
+    is_builtin = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "code": self.code,
+            "description": self.description,
+            "icon": self.icon,
+            "iconColor": self.icon_color,
+            "backgroundColor": None,
+            "titleColor": None,
+            "titlePosition": None,
+            "categoryId": self.category_id,
+            "type": "image_source",
+            "scope": "common",
+            "status": self.status,
+            "version": self.version,
+            "definition": json.loads(self.definition) if self.definition else {},
+            "isBuiltin": bool(self.is_builtin) if self.is_builtin is not None else False,
+            "createdAt": self.created_at.isoformat() if self.created_at else None,
+            "updatedAt": self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
+class SimulationComponentCategoryModel(Base):
+    """Simulation component category model (split from component_categories)"""
+    __tablename__ = "simulation_component_categories"
+
+    id = Column(String(36), primary_key=True)
+    name = Column(String(100), nullable=False)
+    code = Column(String(50), nullable=False, unique=True)
+    icon = Column(String(50), nullable=True, default="Folder")
+    icon_color = Column(String(20), nullable=True, default="#409EFF")
+    parent_id = Column(String(36), nullable=True)
+    sort_order = Column(Integer, default=0)
+    component_count = Column(Integer, default=0)
+    is_builtin = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "code": self.code,
+            "icon": self.icon,
+            "iconColor": self.icon_color,
+            "parentId": self.parent_id,
+            "sortOrder": self.sort_order,
+            "componentCount": self.component_count,
+            "isBuiltin": bool(self.is_builtin) if self.is_builtin is not None else False,
+            "createdAt": self.created_at.isoformat() if self.created_at else None,
+            "updatedAt": self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
+class SimulationComponentModel(Base):
+    """Simulation component model (split from components where type=scenario)"""
+    __tablename__ = "simulation_components"
+
+    id = Column(String(36), primary_key=True)
+    name = Column(String(100), nullable=False)
+    code = Column(String(50), nullable=False, unique=True)
+    description = Column(Text, nullable=True)
+    icon = Column(String(50), nullable=True, default="Box")
+    icon_color = Column(String(20), nullable=True, default="#409EFF")
+    background_color = Column(String(20), nullable=True, default="#1E293B")
+    title_color = Column(String(20), nullable=True, default="#FFFFFF")
+    title_position = Column(String(20), nullable=True, default="bottom")
+    category_id = Column(String(36), nullable=True)
+    scope = Column(String(20), nullable=False, default="common")
+    status = Column(String(20), default="enabled")
+    version = Column(Integer, default=1)
+    definition = Column(Text, nullable=False, default="{}")
+    is_builtin = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "code": self.code,
+            "description": self.description,
+            "icon": self.icon,
+            "iconColor": self.icon_color,
+            "backgroundColor": self.background_color,
+            "titleColor": self.title_color,
+            "titlePosition": self.title_position,
+            "categoryId": self.category_id,
+            "scope": self.scope,
+            "status": self.status,
+            "version": self.version,
+            "definition": json.loads(self.definition) if self.definition else {},
+            "isBuiltin": bool(self.is_builtin) if self.is_builtin is not None else False,
+            "createdAt": self.created_at.isoformat() if self.created_at else None,
+            "updatedAt": self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
+class SimulationComponentVersionModel(Base):
+    """Simulation component version model (split from component_versions)"""
+    __tablename__ = "simulation_component_versions"
+
+    id = Column(String(36), primary_key=True)
+    component_id = Column(String(36), nullable=False)
+    version = Column(Integer, nullable=False)
+    change_summary = Column(Text, nullable=True)
+    definition = Column(Text, nullable=False, default="{}")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
     def to_dict(self):
         return {
             "id": self.id,

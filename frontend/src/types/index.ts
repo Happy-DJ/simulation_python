@@ -66,7 +66,6 @@ export interface ScenarioComponent {
 
 export interface ScenarioConfig {
   imageSourceId?: string
-  components: ScenarioComponent[]
   initFlow?: ScenarioComponent[]
   simFlow?: ScenarioComponent[]
   baseData?: Record<string, unknown>
@@ -143,6 +142,7 @@ export type ComponentFormType =
   | 'component-ref'
   | 'image-source-ref'
   | 'conditions'
+  | 'divider'
 
 export interface ComponentPropertyOption {
   key?: string
@@ -186,6 +186,8 @@ export interface ComponentPropertyDef {
   optionConfig?: ComponentPropertyOptionConfig
   description?: string
   accept?: string // deprecated: legacy file accept
+  contentPosition?: 'left' | 'center' | 'right'
+  borderStyle?: string
 }
 
 export interface ComponentInputDef {
@@ -342,10 +344,11 @@ export interface SimulationHourlyData {
 }
 
 export interface SimulationStatistics {
-  totalEntities: number
-  activeEntities: number
-  completedEntities: number
-  hourly: SimulationHourlyData[]
+  totalArrivals: number
+  totalDepartures: number
+  avgTaxiTime: number
+  maxEntities: number
+  hourlyStats: SimulationHourlyData[]
 }
 
 export interface SimulationEntityTimeline {

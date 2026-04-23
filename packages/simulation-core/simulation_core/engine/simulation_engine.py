@@ -160,9 +160,7 @@ class SimulationEngine:
             
     async def _on_init(self):
         logger.debug("Initializing simulation")
-        components_config = self.config.get("simFlow")
-        if not components_config:
-            components_config = self.config.get("components", [])
+        components_config = self.config.get("simFlow", [])
         self._load_components(components_config)
         self._active_components = list(self.components.values())
 

@@ -18,7 +18,7 @@ export function useSimulationData() {
   const selectedEntityId = ref<string | null>(null)
   
   const entityTimeline = ref<SimulationEntityTimeline[]>([])
-  const statistics = ref<SimulationStatistics>({ totalEntities: 0, activeEntities: 0, completedEntities: 0, hourly: [] })
+  const statistics = ref<SimulationStatistics>({ totalArrivals: 0, totalDepartures: 0, avgTaxiTime: 0, maxEntities: 0, hourlyStats: [] })
   
   const stageCfg = reactive({ width: 1200, height: 800, scaleX: 1, scaleY: 1 })
   const bgImage = ref<HTMLImageElement | null>(null)

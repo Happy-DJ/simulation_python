@@ -43,7 +43,7 @@
         <el-descriptions :column="1" border size="small">
           <el-descriptions-item label="场景 ID">{{ currentScenario.id }}</el-descriptions-item>
           <el-descriptions-item label="初始化组件">{{ currentScenario.config?.initFlow?.length || 0 }}</el-descriptions-item>
-          <el-descriptions-item label="仿真组件">{{ currentScenario.config?.simFlow?.length || currentScenario.config?.components?.length || 0 }}</el-descriptions-item>
+          <el-descriptions-item label="仿真组件">{{ currentScenario.config?.simFlow?.length || 0 }}</el-descriptions-item>
           <el-descriptions-item label="关联图源">{{ currentScenarioImageSource || '未关联' }}</el-descriptions-item>
         </el-descriptions>
         <div class="mgr-actions">

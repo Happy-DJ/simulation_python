@@ -13,6 +13,10 @@ from ..database.sqlite import (
     ComponentCategoryModel,
     ComponentModel,
     ComponentVersionModel,
+    ResourceComponentCategoryModel,
+    ResourceComponentModel,
+    SimulationComponentCategoryModel,
+    SimulationComponentModel,
     async_session
 )
 from ..models.schemas import (
@@ -270,6 +274,87 @@ def _component_to_response(component: ComponentModel) -> Dict[str, Any]:
     return data
 
 
+def _resource_category_to_legacy_response(category: ResourceComponentCategoryModel) -> Dict[str, Any]:
+    return {
+        "id": category.id,
+        "name": category.name,
+        "code": category.code,
+        "icon": category.icon,
+        "iconColor": category.icon_color,
+        "parentId": category.parent_id,
+        "sortOrder": category.sort_order,
+        "type": "image_source",
+        "componentCount": category.component_count,
+        "isBuiltin": bool(category.is_builtin) if category.is_builtin is not None else False,
+        "createdAt": category.created_at.isoformat() if category.created_at else None,
+        "updatedAt": category.updated_at.isoformat() if category.updated_at else None,
+    }
+
+
+def _simulation_category_to_legacy_response(category: SimulationComponentCategoryModel) -> Dict[str, Any]:
+    return {
+        "id": category.id,
+        "name": category.name,
+        "code": category.code,
+        "icon": category.icon,
+        "iconColor": category.icon_color,
+        "parentId": category.parent_id,
+        "sortOrder": category.sort_order,
+        "type": "scenario",
+        "componentCount": category.component_count,
+        "isBuiltin": bool(category.is_builtin) if category.is_builtin is not None else False,
+        "createdAt": category.created_at.isoformat() if category.created_at else None,
+        "updatedAt": category.updated_at.isoformat() if category.updated_at else None,
+    }
+
+
+def _resource_component_to_legacy_response(component: ResourceComponentModel) -> Dict[str, Any]:
+    data = {
+        "id": component.id,
+        "name": component.name,
+        "code": component.code,
+        "description": component.description,
+        "icon": component.icon,
+        "iconColor": component.icon_color,
+        "backgroundColor": "#1E293B",
+        "titleColor": "#FFFFFF",
+        "titlePosition": "bottom",
+        "categoryId": component.category_id,
+        "type": "image_source",
+        "scope": None,
+        "status": component.status,
+        "version": component.version,
+        "definition": _normalize_definition_payload(component.definition),
+        "isBuiltin": bool(component.is_builtin) if component.is_builtin is not None else False,
+        "createdAt": component.created_at.isoformat() if component.created_at else None,
+        "updatedAt": component.updated_at.isoformat() if component.updated_at else None,
+    }
+    return data
+
+
+def _simulation_component_to_legacy_response(component: SimulationComponentModel) -> Dict[str, Any]:
+    data = {
+        "id": component.id,
+        "name": component.name,
+        "code": component.code,
+        "description": component.description,
+        "icon": component.icon,
+        "iconColor": component.icon_color,
+        "backgroundColor": component.background_color,
+        "titleColor": component.title_color,
+        "titlePosition": component.title_position,
+        "categoryId": component.category_id,
+        "type": "scenario",
+        "scope": component.scope,
+        "status": component.status,
+        "version": component.version,
+        "definition": _normalize_definition_payload(component.definition),
+        "isBuiltin": bool(component.is_builtin) if component.is_builtin is not None else False,
+        "createdAt": component.created_at.isoformat() if component.created_at else None,
+        "updatedAt": component.updated_at.isoformat() if component.updated_at else None,
+    }
+    return data
+
 def _version_to_response(version: ComponentVersionModel) -> Dict[str, Any]:
     data = version.to_dict()
     data["definition"] = _normalize_definition_payload(data.get("definition"))
@@ -278,8 +363,6 @@ def _version_to_response(version: ComponentVersionModel) -> Dict[str, Any]:
 
 router = APIRouter()
 
-
-# ============ Built-in Components for Migration ============
 
 BUILTIN_CATEGORIES = [
     {"code": "data", "name": "数据组件", "icon": "Database", "iconColor": "#722ED1", "sortOrder": 0},
@@ -782,11 +865,40 @@ async def list_categories(
     )
     if type:
         query = query.where(ComponentCategoryModel.type == type)
-    
-    result = await db.execute(query)
-    categories = result.scalars().all()
-    return [c.to_dict() for c in categories]
 
+    result = await db.execute(query)
+    categories = [c.to_dict() for c in result.scalars().all()]
+    existed_keys = {(item.get("type"), item.get("id")) for item in categories}
+
+    if type in (None, "image_source"):
+        resource_result = await db.execute(
+            select(ResourceComponentCategoryModel).order_by(
+                ResourceComponentCategoryModel.sort_order,
+                ResourceComponentCategoryModel.created_at
+            )
+        )
+        for item in resource_result.scalars().all():
+            payload = _resource_category_to_legacy_response(item)
+            key = (payload.get("type"), payload.get("id"))
+            if key not in existed_keys:
+                categories.append(payload)
+                existed_keys.add(key)
+
+    if type in (None, "scenario"):
+        simulation_result = await db.execute(
+            select(SimulationComponentCategoryModel).order_by(
+                SimulationComponentCategoryModel.sort_order,
+                SimulationComponentCategoryModel.created_at
+            )
+        )
+        for item in simulation_result.scalars().all():
+            payload = _simulation_category_to_legacy_response(item)
+            key = (payload.get("type"), payload.get("id"))
+            if key not in existed_keys:
+                categories.append(payload)
+                existed_keys.add(key)
+
+    return categories
 
 @router.post("/categories", response_model=dict, status_code=status.HTTP_201_CREATED)
 async def create_category(
@@ -1018,7 +1130,7 @@ async def list_components(
 ):
     """Get all components with optional filters"""
     query = select(ComponentModel).order_by(ComponentModel.created_at.desc())
-    
+
     conditions = []
     if type:
         conditions.append(ComponentModel.type == type)
@@ -1035,13 +1147,52 @@ async def list_components(
             conditions.append(ComponentModel.scope == scope)
     if status_filter:
         conditions.append(ComponentModel.status == status_filter)
-    
+
     if conditions:
         query = query.where(and_(*conditions))
-    
+
     result = await db.execute(query)
-    components = result.scalars().all()
-    return [_component_to_response(c) for c in components]
+    components = [_component_to_response(c) for c in result.scalars().all()]
+    existed_keys = {(item.get("type"), item.get("id")) for item in components}
+
+    if type in (None, "image_source") and not scope:
+        resource_query = select(ResourceComponentModel).order_by(ResourceComponentModel.created_at.desc())
+        if category_id:
+            resource_query = resource_query.where(ResourceComponentModel.category_id == category_id)
+        if status_filter:
+            resource_query = resource_query.where(ResourceComponentModel.status == status_filter)
+
+        resource_result = await db.execute(resource_query)
+        for item in resource_result.scalars().all():
+            payload = _resource_component_to_legacy_response(item)
+            key = (payload.get("type"), payload.get("id"))
+            if key not in existed_keys:
+                components.append(payload)
+                existed_keys.add(key)
+
+    if type in (None, "scenario"):
+        simulation_query = select(SimulationComponentModel).order_by(SimulationComponentModel.created_at.desc())
+        if category_id:
+            simulation_query = simulation_query.where(SimulationComponentModel.category_id == category_id)
+        if scope:
+            if scope in ["init", "sim"]:
+                simulation_query = simulation_query.where(
+                    SimulationComponentModel.scope.in_([scope, "common"])
+                )
+            else:
+                simulation_query = simulation_query.where(SimulationComponentModel.scope == scope)
+        if status_filter:
+            simulation_query = simulation_query.where(SimulationComponentModel.status == status_filter)
+
+        simulation_result = await db.execute(simulation_query)
+        for item in simulation_result.scalars().all():
+            payload = _simulation_component_to_legacy_response(item)
+            key = (payload.get("type"), payload.get("id"))
+            if key not in existed_keys:
+                components.append(payload)
+                existed_keys.add(key)
+
+    return components
 
 
 @router.post("", response_model=dict, status_code=status.HTTP_201_CREATED)

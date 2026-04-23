@@ -8,7 +8,18 @@ from contextlib import asynccontextmanager
 
 from .config import settings
 from .database.sqlite import init_db, close_db
-from .api import image_source, scenario, simulation, upload, component, sse, offline_simulation, model
+from .api import (
+    image_source,
+    scenario,
+    simulation,
+    upload,
+    component,
+    resource_component,
+    simulation_component,
+    sse,
+    offline_simulation,
+    model,
+)
 
 
 @asynccontextmanager
@@ -59,6 +70,8 @@ app.include_router(scenario.router, prefix="/api/scenarios", tags=["场景管理
 app.include_router(simulation.router, prefix="/api/simulations", tags=["仿真管理"])
 app.include_router(upload.router, prefix="/api/upload", tags=["文件上传"])
 app.include_router(component.router, prefix="/api/components", tags=["组件管理"])
+app.include_router(resource_component.router, prefix="/api/resource-components", tags=["资源组件管理"])
+app.include_router(simulation_component.router, prefix="/api/simulation-components", tags=["仿真组件管理"])
 app.include_router(sse.router, prefix="/api/sse", tags=["实时事件"])
 app.include_router(offline_simulation.router, prefix="/api/offline-simulations", tags=["离线仿真"])
 app.include_router(model.router, prefix="/api/models", tags=["模型管理"])
@@ -69,6 +82,8 @@ app.openapi_tags = [
     {"name": "仿真管理", "description": "仿真执行、状态、帧与统计数据"},
     {"name": "文件上传", "description": "图片/Excel/图标等文件上传"},
     {"name": "组件管理", "description": "组件分类与组件定义管理"},
+    {"name": "资源组件管理", "description": "拆分后的图源资源组件与分类管理"},
+    {"name": "仿真组件管理", "description": "拆分后的仿真组件与分类管理"},
     {"name": "实时事件", "description": "SSE 实时事件推送"},
     {"name": "离线仿真", "description": "离线轨迹回放管理"},
     {"name": "模型管理", "description": "三维模型分类与模型管理"},

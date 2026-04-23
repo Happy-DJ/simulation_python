@@ -146,13 +146,42 @@
             <template #item="{ element: row, index }">
               <div class="def-card">
                 <div class="def-card-header">
-                  <div class="def-card-title">属性 {{ index + 1 }}</div>
                   <div class="def-card-actions">
                     <el-button text class="drag-handle" :icon="Rank" />
                     <el-button link type="danger" :icon="Delete" @click="removeProperty(index)" />
                   </div>
                 </div>
-                <div class="def-card-body">
+                <div v-if="row.formType === 'divider'" class="def-card-body">
+                  <el-divider :content-position="row.contentPosition || 'center'" :border-style="row.borderStyle || 'solid'">{{ row.label || '' }}</el-divider>
+                  <el-row :gutter="12">
+                    <el-col :span="8">
+                      <el-form-item label="内容" label-width="80px">
+                        <el-input v-model="row.label" placeholder="分割线文字" />
+                      </el-form-item>
+                    </el-col>
+                    <el-col :span="8">
+                      <el-form-item label="位置" label-width="80px">
+                        <el-select v-model="row.contentPosition">
+                          <el-option label="左" value="left" />
+                          <el-option label="居中" value="center" />
+                          <el-option label="右" value="right" />
+                        </el-select>
+                      </el-form-item>
+                    </el-col>
+                    <el-col :span="8">
+                      <el-form-item label="线型" label-width="80px">
+                        <el-select v-model="row.borderStyle">
+                          <el-option label="实线" value="solid" />
+                          <el-option label="虚线" value="dashed" />
+                          <el-option label="点线" value="dotted" />
+                          <el-option label="双线" value="double" />
+                          <el-option label="无" value="none" />
+                        </el-select>
+                      </el-form-item>
+                    </el-col>
+                  </el-row>
+                </div>
+                <div v-else class="def-card-body">
                   <el-row :gutter="12">
                     <el-col :span="12">
                       <el-form-item label="标识(Name)" label-width="110px">
@@ -284,10 +313,11 @@
           </draggable>
           <div class="def-toolbar property-add-toolbar">
             <el-button size="small" type="primary" :icon="Plus" class="property-add-btn" @click="addProperty">添加属性</el-button>
+            <el-button size="small" :icon="Plus" class="property-add-btn" @click="addDivider">添加分割线</el-button>
           </div>
         </el-tab-pane>
 
-        <el-tab-pane label="生命周期" name="lifecycle">
+        <el-tab-pane v-if="store.currentType === 'scenario'" label="生命周期" name="lifecycle">
           <div class="def-toolbar lifecycle-toolbar">
             <el-select
               v-model="lifecycleToAdd"
@@ -324,7 +354,7 @@
           />
         </el-tab-pane>
 
-        <el-tab-pane label="方法定义" name="methods">
+        <el-tab-pane v-if="store.currentType === 'scenario'" label="方法定义" name="methods">
           <draggable
             v-model="form.definition.methods"
             item-key="__key"
@@ -433,8 +463,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, watch, nextTick } from 'vue'
+import { ref, reactive, computed, watch, nextTick, defineAsyncComponent } from 'vue'
 import { useComponentStore } from '@/stores/component'
+import { useResourceComponentStore } from '@/stores/resourceComponent'
+import { useSimulationComponentStore } from '@/stores/simulationComponent'
 import { Plus, Delete, Rank } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import * as LucideIcons from 'lucide-vue-next'
@@ -451,13 +483,23 @@ import type {
   ComponentCategory
 } from '@/types'
 import draggable from 'vuedraggable'
-import ScenarioCodeEditor from '@/views/scenario/ScenarioCodeEditor.vue'
+const ScenarioCodeEditor = defineAsyncComponent(
+  () => import('@/views/scenario/ScenarioCodeEditor.vue')
+)
 import LifecycleHooksPanel from '@/components/scenario/LifecycleHooksPanel.vue'
 import { LIFECYCLE_CATALOG, type LifecycleKey as CatalogLifecycleKey } from '@/utils/lifecycleCatalog'
+import { generateUUID } from '@/utils/uuid'
 
 const props = defineProps<{ initialData?: ComponentItem | null }>()
 const emit = defineEmits(['cancel', 'saved'])
 const store = useComponentStore()
+const resourceStore = useResourceComponentStore()
+const simulationStore = useSimulationComponentStore()
+
+// 根据组件类型获取对应的 store
+const getTypedStore = (type: 'image_source' | 'scenario') => {
+  return type === 'image_source' ? resourceStore : simulationStore
+}
 
 const activeTab = ref('basic')
 const iconGridRef = ref<HTMLElement | null>(null)
@@ -519,7 +561,8 @@ const formTypeOptions: Array<{ value: ComponentFormType; label: string }> = [
   { value: 'json-editor', label: 'JSON编辑器' },
   { value: 'component-ref', label: '组件引用' },
   { value: 'image-source-ref', label: '图源引用' },
-  { value: 'conditions', label: '条件配置' }
+  { value: 'conditions', label: '条件配置' },
+  { value: 'divider', label: '分割线' }
 ]
 
 const legacyToFormType: Record<string, ComponentFormType> = {
@@ -533,7 +576,8 @@ const legacyToFormType: Record<string, ComponentFormType> = {
   json: 'json-editor',
   component_ref: 'component-ref',
   image_source_ref: 'image-source-ref',
-  conditions: 'conditions'
+  conditions: 'conditions',
+  divider: 'divider'
 }
 
 const formTypeToLegacy: Record<ComponentFormType, string> = {
@@ -548,7 +592,8 @@ const formTypeToLegacy: Record<ComponentFormType, string> = {
   'json-editor': 'json',
   'component-ref': 'component_ref',
   'image-source-ref': 'image_source_ref',
-  conditions: 'conditions'
+  conditions: 'conditions',
+  divider: 'divider'
 }
 
 const lifecycleCatalogList = LIFECYCLE_CATALOG
@@ -587,7 +632,7 @@ const normalizeLifecycle = (
       enabled: true,
       description: meta?.desc || '',
       code: lifecycleCodeMap.get(key) || '',
-      __key: crypto.randomUUID()
+      __key: generateUUID()
     }
   })
 }
@@ -627,7 +672,7 @@ const normalizePropertyEditor = (property: ComponentPropertyDef): PropertyEditor
       valueField: property.optionConfig?.valueField || 'value',
       labelField: property.optionConfig?.labelField || 'label'
     },
-    __key: crypto.randomUUID()
+    __key: generateUUID()
   }
 }
 
@@ -643,6 +688,7 @@ const form = reactive({
   titlePosition: 'bottom' as 'top' | 'center' | 'bottom',
   categoryId: null as string | null,
   scope: 'common' as string,
+  type: 'scenario' as 'image_source' | 'scenario',
   definition: {
     properties: [],
     lifecycle: [],
@@ -712,7 +758,7 @@ const scrollToSelectedIcon = () => {
 const ensureEditorKeys = () => {
   const apply = <T extends { __key?: string }>(items: T[]) => {
     items.forEach(item => {
-      if (!item.__key) item.__key = crypto.randomUUID()
+      if (!item.__key) item.__key = generateUUID()
     })
   }
   apply(form.definition.properties)
@@ -729,7 +775,7 @@ watch(() => props.initialData, (val) => {
     form.definition.methods = (val.definition?.methods || []).map((m) => ({
       ...m,
       paramsStr: JSON.stringify(m.params || []),
-      __key: crypto.randomUUID()
+      __key: generateUUID()
     }))
 
     form.definition.inputs = Array.isArray(val.definition?.inputs)
@@ -746,6 +792,7 @@ watch(() => props.initialData, (val) => {
     form.code = ''
     form.description = ''
     form.icon = 'Box'
+    form.type = store.currentType || 'scenario'
     form.definition = {
       properties: [],
       lifecycle: [],
@@ -770,6 +817,16 @@ const addProperty = () => {
 }
 
 const removeProperty = (idx: number) => form.definition.properties.splice(idx, 1)
+
+const addDivider = () => {
+  form.definition.properties.push(normalizePropertyEditor({
+    name: `divider_${Date.now()}`,
+    label: '',
+    formType: 'divider',
+    contentPosition: 'center',
+    borderStyle: 'solid'
+  }))
+}
 
 const handleFormTypeChange = (row: PropertyEditorDef) => {
   row.type = formTypeToLegacy[row.formType || 'input']
@@ -875,7 +932,7 @@ const updateLifecycleDefinitions = (definitions: Array<{ key: string; code?: str
   form.definition.lifecycle = nextKeys.map((key) => {
     const meta = lifecycleCatalogMap.get(key)
     return {
-      __key: existedKeyMap.get(key) || crypto.randomUUID(),
+      __key: existedKeyMap.get(key) || generateUUID(),
       key,
       label: meta?.name || key,
       enabled: true,
@@ -897,7 +954,7 @@ const addLifecycle = () => {
   if (form.definition.lifecycle.some(item => item.key === selectedKey)) return
 
   form.definition.lifecycle.push({
-    __key: crypto.randomUUID(),
+    __key: generateUUID(),
     key: selectedKey,
     label: meta.name,
     enabled: true,
@@ -930,7 +987,7 @@ const saveLifecycleCodeEditor = () => {
 }
 
 const addMethod = () => {
-  form.definition.methods.push({ __key: crypto.randomUUID(), name: '', label: '', params: [], paramsStr: '[]' })
+  form.definition.methods.push({ __key: generateUUID(), name: '', label: '', params: [], paramsStr: '[]' })
 }
 const removeMethod = (idx: number) => form.definition.methods.splice(idx, 1)
 
@@ -997,7 +1054,9 @@ const handleSave = async () => {
         options: p.options,
         optionConfig: p.optionConfig,
         description: p.description,
-        accept: p.accept
+        accept: p.accept,
+        contentPosition: p.contentPosition,
+        borderStyle: p.borderStyle
       })),
       lifecycle,
       methods: form.definition.methods.map((m) => ({
@@ -1014,21 +1073,36 @@ const handleSave = async () => {
     }
 
     if (isEdit.value) {
-      await store.updateComponent(form.id, {
-        name: form.name,
-        description: form.description,
-        icon: form.icon,
-        iconColor: form.iconColor,
-        backgroundColor: form.backgroundColor,
-        titleColor: form.titleColor,
-        titlePosition: form.titlePosition,
-        categoryId: form.categoryId || undefined,
-        scope: form.scope,
-        definition,
-        changeSummary: changeSummary.value
-      })
+      // 根据组件类型选择正确的 store
+      const typedStore = getTypedStore(form.type)
+      if (form.type === 'image_source') {
+        await typedStore.updateComponent(form.id, {
+          name: form.name,
+          description: form.description,
+          icon: form.icon,
+          iconColor: form.iconColor,
+          categoryId: form.categoryId || undefined,
+          status: undefined,
+          definition
+        })
+      } else {
+        await store.updateComponent(form.id, {
+          name: form.name,
+          description: form.description,
+          icon: form.icon,
+          iconColor: form.iconColor,
+          backgroundColor: form.backgroundColor,
+          titleColor: form.titleColor,
+          titlePosition: form.titlePosition,
+          categoryId: form.categoryId || undefined,
+          scope: form.scope,
+          definition,
+          changeSummary: changeSummary.value
+        })
+      }
       ElMessage.success('更新成功')
     } else {
+      // 新建组件使用统一 API
       await store.createComponent({
         name: form.name,
         code: form.code,
@@ -1129,6 +1203,13 @@ const handleSave = async () => {
 
   .method-add-toolbar {
     margin-top: 14px;
+  }
+
+  .property-add-toolbar {
+    margin-top: 12px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
   }
 
   .method-add-btn {

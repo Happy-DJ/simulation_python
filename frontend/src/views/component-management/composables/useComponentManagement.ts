@@ -1,34 +1,62 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useComponentStore } from '@/stores/component'
+import { useResourceComponentStore } from '@/stores/resourceComponent'
+import { useSimulationComponentStore } from '@/stores/simulationComponent'
 import type { ComponentItem } from '@/types'
 
 type ComponentType = 'image_source' | 'scenario'
 
 export function useComponentManagement() {
   const store = useComponentStore()
+  const resourceStore = useResourceComponentStore()
+  const simulationStore = useSimulationComponentStore()
 
   // State
   const currentTab = ref('scenario')
-  
+
   const editorVisible = ref(false)
   const editingComponent = ref<ComponentItem | null>(null)
-  
+
   const historyVisible = ref(false)
   const historyComponentId = ref('')
   const historyComponentVersion = ref(0)
 
-  // Actions
-  const handleTabChange = async (name: string | number) => {
-    store.setCurrentType(name as ComponentType)
+  const syncLegacyStore = (type: ComponentType) => {
+    if (type === 'image_source') {
+      store.categories = resourceStore.categories
+      store.components = resourceStore.components
+    } else {
+      store.categories = simulationStore.categories
+      store.components = simulationStore.components
+    }
+  }
+
+  const refreshByTab = async (type: ComponentType) => {
     store.loading = true
     try {
-      await Promise.all([
-        store.fetchCategories(name as string),
-        store.fetchComponents({ type: name as string })
-      ])
+      if (type === 'image_source') {
+        await Promise.all([
+          resourceStore.fetchCategories(),
+          resourceStore.fetchComponents(),
+        ])
+      } else {
+        await Promise.all([
+          simulationStore.fetchCategories(),
+          simulationStore.fetchComponents(),
+        ])
+      }
+      syncLegacyStore(type)
     } finally {
       store.loading = false
     }
+  }
+
+  // Actions
+  const handleTabChange = async (name: string | number) => {
+    const type = name as ComponentType
+    currentTab.value = type
+    store.setCurrentType(type)
+    await refreshByTab(type)
   }
 
   const connectSSE = () => {
@@ -41,11 +69,9 @@ export function useComponentManagement() {
 
   // Lifecycle
   onMounted(async () => {
-    store.setCurrentType(currentTab.value as ComponentType)
-    await Promise.all([
-      store.fetchCategories(currentTab.value),
-      store.fetchComponents({ type: currentTab.value })
-    ])
+    const type = currentTab.value as ComponentType
+    store.setCurrentType(type)
+    await refreshByTab(type)
     connectSSE()
   })
 
@@ -64,9 +90,9 @@ export function useComponentManagement() {
     editorVisible.value = true
   }
 
-  const handleSaved = () => {
+  const handleSaved = async () => {
     editorVisible.value = false
-    store.fetchComponents({ type: currentTab.value })
+    await refreshByTab(currentTab.value as ComponentType)
   }
 
   const handleHistory = (row: ComponentItem) => {
@@ -75,8 +101,8 @@ export function useComponentManagement() {
     historyVisible.value = true
   }
 
-  const handleVersionSwitched = () => {
-    store.fetchComponents({ type: currentTab.value })
+  const handleVersionSwitched = async () => {
+    await refreshByTab(currentTab.value as ComponentType)
   }
 
   const handleCloseEditor = () => {
@@ -95,7 +121,7 @@ export function useComponentManagement() {
     historyVisible,
     historyComponentId,
     historyComponentVersion,
-    
+
     // Methods
     handleTabChange,
     handleCreate,

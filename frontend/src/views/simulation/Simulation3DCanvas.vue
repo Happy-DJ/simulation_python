@@ -516,17 +516,21 @@ function updateAircraftPositions(entities: Entity[]): void {
       ? THREE.MathUtils.degToRad(-entity.rotation - 90)
       : instance.rotation.y
 
+    // 读取高度参数 ftty（默认0，贴地）
+    const entityProps = getEntityProperties(entity)
+    const ftty = Number(entityProps.ftty ?? entityProps.height ?? 0) || 0
+
     // 设置目标位置
     aircraftTargets.set(entity.id, {
       x: entity.position.x,
-      y: 0,
+      y: ftty,
       z: entity.position.y,
       rotY: targetRotY
     })
 
     // 新创建的实例直接设置到目标位置
     if (isNew) {
-      instance.position.set(entity.position.x, 0, entity.position.y)
+      instance.position.set(entity.position.x, ftty, entity.position.y)
       instance.rotation.y = targetRotY
     }
 

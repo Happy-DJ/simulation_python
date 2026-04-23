@@ -4,7 +4,7 @@ import type { SimulationStatistics, SimulationHourlyData } from "@/types"
 
 export function useSimulationCharts(statistics: Ref<SimulationStatistics>) {
   const chartOption = computed(() => {
-    const hourly = statistics.value.hourly || []
+    const hourly = statistics.value.hourlyStats || []
     const categories = hourly.map((h: SimulationHourlyData, idx: number) => h.hour ?? idx)
     const arrivals = hourly.map((h: SimulationHourlyData) => h.arrivals ?? 0)
     const departures = hourly.map((h: SimulationHourlyData) => h.departures ?? 0)

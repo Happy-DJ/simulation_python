@@ -134,7 +134,7 @@
                 </el-select>
               </el-form-item>
             </div>
-            <template v-if="selectedRes.type !== 'runway'">
+            <template v-if="!isAreaType(selectedRes.type)">
               <el-divider>图标样式</el-divider>
               <div class="form-row">
                 <el-form-item label="图标颜色">
@@ -151,8 +151,26 @@
                 </el-form-item>
               </div>
             </template>
-            <template v-if="selectedRes.type === 'runway'">
-              <el-divider>跑道背景</el-divider>
+            <template v-if="isAreaType(selectedRes.type)">
+              <el-divider>区域设置</el-divider>
+              <div class="form-row">
+                <el-form-item label="宽度">
+                  <el-input-number
+                    v-model="selectedRes.properties.width"
+                    :min="10"
+                    :max="2000"
+                    :controls="false"
+                  />
+                </el-form-item>
+                <el-form-item label="高度">
+                  <el-input-number
+                    v-model="selectedRes.properties.height"
+                    :min="10"
+                    :max="2000"
+                    :controls="false"
+                  />
+                </el-form-item>
+              </div>
               <el-form-item label="背景颜色">
                 <el-color-picker v-model="selectedRes.properties.backgroundColor" show-alpha />
               </el-form-item>
@@ -212,6 +230,12 @@
 import { computed } from 'vue'
 import { EditPen } from '@element-plus/icons-vue'
 import type { ResourceItem, PathItem, PathPoint } from '@/types'
+
+// 判断组件是否为区域类型（显示为矩形）
+const isAreaType = (type: string): boolean => {
+  // runway 和 bindarea 开头的类型都是区域类型
+  return type === 'runway' || type.startsWith('bindarea')
+}
 
 const props = defineProps<{
   visible: boolean

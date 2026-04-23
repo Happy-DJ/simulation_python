@@ -23,6 +23,7 @@
     "@types/three": "^0.182.0",
     "agent-ui-annotation": "^0.4.1",
     "axios": "^1.6.5",
+    "crypto": "^1.0.1",
     "echarts": "^5.4.3",
     "element-plus": "^2.5.3",
     "konva": "^9.3.0",
@@ -45,6 +46,8 @@
     "eslint-plugin-vue": "^9.24.0",
     "sass": "^1.70.0",
     "typescript": "^5.3.3",
+    "unplugin-auto-import": "^21.0.0",
+    "unplugin-vue-components": "^31.0.0",
     "vite": "^5.0.11",
     "vue-eslint-parser": "^9.4.2",
     "vue-tsc": "^3.2.4"

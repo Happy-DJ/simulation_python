@@ -1,4 +1,7 @@
+import ipaddress
 import json
+import socket
+from urllib.parse import urlparse
 from typing import Any, Dict
 
 import requests
@@ -47,13 +50,70 @@ class ApiDataComponent(BaseComponent):
             self.context.set_shared(self.output_key, response)
             self.emit_event("onSuccess", {"outputKey": self.output_key})
 
+    def _is_forbidden_ip(self, ip_text: str) -> bool:
+        ip = ipaddress.ip_address(ip_text)
+        return (
+            ip.is_loopback
+            or ip.is_private
+            or ip.is_link_local
+            or ip.is_multicast
+            or ip.is_reserved
+            or ip.is_unspecified
+        )
+
+    def _is_forbidden_host(self, host: str) -> bool:
+        host_lower = host.lower()
+        if host_lower in {"localhost", "127.0.0.1", "::1"}:
+            return True
+
+        try:
+            return self._is_forbidden_ip(host_lower)
+        except ValueError:
+            if host_lower.endswith(".local"):
+                return True
+
+        try:
+            addr_info = socket.getaddrinfo(host_lower, None)
+        except Exception:
+            return True
+
+        for item in addr_info:
+            resolved_ip = item[4][0]
+            if self._is_forbidden_ip(resolved_ip):
+                return True
+        return False
+
+    def _validate_url(self) -> str:
+        parsed = urlparse(str(self.url).strip())
+        if parsed.scheme not in {"http", "https"}:
+            raise ValueError("Only http/https URLs are allowed")
+        if not parsed.hostname:
+            raise ValueError("Invalid URL host")
+        if self._is_forbidden_host(parsed.hostname):
+            raise ValueError("Access to local or private network is forbidden")
+        return parsed.geturl()
+
     def _request(self, headers: Dict[str, Any], params: Dict[str, Any], body: Any):
         try:
+            safe_url = self._validate_url()
             method = str(self.method or "GET").upper()
             if method == "POST":
-                res = requests.post(str(self.url), headers=headers, params=params, json=body, timeout=10)
+                res = requests.post(
+                    safe_url,
+                    headers=headers,
+                    params=params,
+                    json=body,
+                    timeout=10,
+                    allow_redirects=False
+                )
             else:
-                res = requests.get(str(self.url), headers=headers, params=params, timeout=10)
+                res = requests.get(
+                    safe_url,
+                    headers=headers,
+                    params=params,
+                    timeout=10,
+                    allow_redirects=False
+                )
             res.raise_for_status()
             content_type = res.headers.get("content-type", "")
             if "application/json" in content_type:

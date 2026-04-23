@@ -439,7 +439,7 @@ export const useLogicFlow = (
     cachedFlowData.initFlow = convertComponentsToLfData(initFlowComponents)
 
     // Load simFlow data
-    const simFlowComponents = scenario.config?.simFlow || scenario.config?.components || []
+    const simFlowComponents = scenario.config?.simFlow || []
     cachedFlowData.simFlow = convertComponentsToLfData(simFlowComponents)
 
     // Render current mode

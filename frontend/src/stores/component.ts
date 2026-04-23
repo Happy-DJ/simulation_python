@@ -94,7 +94,10 @@ export const useComponentStore = defineStore("component", {
     },
 
     async createCategory(payload: Partial<ComponentCategory>) {
-      const res: ComponentCategory = await api.post("/api/components/categories", {
+      const prefix = this.currentType === 'image_source'
+        ? '/api/resource-components'
+        : '/api/simulation-components'
+      const res: ComponentCategory = await api.post(`${prefix}/categories`, {
         ...payload,
         type: this.currentType
       })
@@ -103,19 +106,28 @@ export const useComponentStore = defineStore("component", {
     },
 
     async updateCategory(id: string, payload: Partial<ComponentCategory>) {
-      const res: ComponentCategory = await api.put(`/api/components/categories/${id}`, payload)
+      const prefix = this.currentType === 'image_source'
+        ? '/api/resource-components'
+        : '/api/simulation-components'
+      const res: ComponentCategory = await api.put(`${prefix}/categories/${id}`, payload)
       const idx = this.categories.findIndex(c => c.id === id)
       if (idx > -1) this.categories[idx] = res
       return res
     },
 
     async deleteCategory(id: string) {
-      await api.delete(`/api/components/categories/${id}`)
+      const prefix = this.currentType === 'image_source'
+        ? '/api/resource-components'
+        : '/api/simulation-components'
+      await api.delete(`${prefix}/categories/${id}`)
       this.categories = this.categories.filter(c => c.id !== id)
     },
 
     async reorderCategories(items: Array<{ id: string; parentId: string | null; sortOrder: number }>) {
-      const res = await api.put("/api/components/categories/reorder", { items })
+      const prefix = this.currentType === 'image_source'
+        ? '/api/resource-components'
+        : '/api/simulation-components'
+      const res = await api.put(`${prefix}/categories/reorder`, { items })
       await this.fetchCategories()
       return res
     },

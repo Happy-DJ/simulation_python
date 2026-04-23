@@ -135,12 +135,14 @@ import { useImageSourceInputs } from './image-source/composables/useImageSourceI
 
 // Store
 import { useComponentStore } from '@/stores/component'
+import { useResourceComponentStore } from '@/stores/resourceComponent'
 import { CATEGORY_LABEL_MAP } from '@/utils/componentLabels'
 
 import type { PathItem, PathPoint, ResourceItem, VueIconComponent } from '@/types'
 
 const router = useRouter()
 const componentStore = useComponentStore()
+const resourceStore = useResourceComponentStore()
 
 // Refs for template
 import type { KonvaStageRef, KonvaStageRuntime, KonvaStageEvent, KonvaPathLineClickEvent } from '@/types'
@@ -294,11 +296,11 @@ const getIcon = (iconName?: string): VueIconComponent => {
 
 // 从组件库获取图源资源分类和组件
 const imageSourceCategories = computed(() => {
-  return componentStore.categories.filter(c => c.type === 'image_source')
+  return resourceStore.categories.filter(c => c.type === 'image_source')
 })
 
 const imageSourceComponents = computed(() => {
-  return componentStore.components.filter(c => c.type === 'image_source' && c.status === 'enabled')
+  return resourceStore.components.filter(c => c.status === 'enabled')
 })
 
 // 构建资源树数据，按分类组织
@@ -309,6 +311,7 @@ interface ResourceTreeNode {
   iconColor?: string
   backgroundColor?: string
   icon?: VueIconComponent
+  categoryCode?: string  // 分类代码，用于区分绑定点/绑定区域
   children?: ResourceTreeNode[]
   resource?: { id: string; name: string; icon: VueIconComponent; iconColor?: string; backgroundColor?: string }
 }
@@ -325,6 +328,8 @@ const resourceTreeData = computed<ResourceTreeNode[]>(() => {
       label: categoryLabel,
       isLeaf: false,
       iconColor: category.iconColor || 'var(--warning-color)',
+      icon: getIcon(category.icon),  // 使用分类的图标
+      categoryCode: category.code,   // 存储分类代码
       children: []
     })
   }
@@ -365,8 +370,12 @@ const resourceTreeData = computed<ResourceTreeNode[]>(() => {
 const fetchImageSourceComponentData = async () => {
   try {
     await Promise.all([
+      // 加载旧的 componentStore 数据（用于组件管理页面）
       componentStore.fetchCategories('image_source'),
-      componentStore.fetchComponents({ type: 'image_source', status: 'enabled' })
+      componentStore.fetchComponents({ type: 'image_source', status: 'enabled' }),
+      // 加载新的 resourceStore 数据（用于图源管理页面）
+      resourceStore.fetchCategories(),
+      resourceStore.fetchComponents()
     ])
   } catch (error) {
     console.error('Failed to fetch image_source components:', error)
@@ -410,12 +419,13 @@ const isEndpoint = computed(() => {
 
 const previewResource = computed(() => {
   if (!dragType.value || !dragPosition.value) return null
+  const comp = imageSourceComponents.value.find(c => c.code === dragType.value)
   return {
     id: 'preview',
     type: dragType.value,
-    name: dragType.value,
+    name: comp?.name || dragType.value,
     position: dragPosition.value,
-    properties: { iconColor: '#52C41A', iconScale: 1 }
+    properties: { iconColor: comp?.iconColor || '#52C41A', iconScale: 1 }
   } as ResourceItem
 })
 
@@ -592,12 +602,24 @@ const onDrop = (e: DragEvent) => {
   if (pos) {
     const localPos = transform.point(pos)
     const id = `${dragType.value}_${Date.now()}`
+    const comp = imageSourceComponents.value.find(c => c.code === dragType.value)
+    const defaultProps: Record<string, unknown> = {
+      iconColor: comp?.iconColor || '#52C41A',
+      iconScale: 1
+    }
+    if (comp?.definition?.properties) {
+      for (const prop of comp.definition.properties) {
+        if (prop.default !== undefined) {
+          defaultProps[prop.name] = prop.default
+        }
+      }
+    }
     const item: ResourceItem = {
       id,
       type: dragType.value,
-      name: dragType.value,
+      name: comp?.name || dragType.value,
       position: { x: localPos.x, y: localPos.y },
-      properties: { iconColor: '#52C41A', iconScale: 1 }
+      properties: defaultProps
     }
     viewResources.value.push(item)
   }

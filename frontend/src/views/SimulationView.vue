@@ -107,14 +107,35 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, provide, defineAsyncComponent } from "vue"
+import { ref, computed, onMounted, defineAsyncComponent } from "vue"
 import { useRouter } from "vue-router"
-import * as echarts from "echarts"
+
+// ECharts 按需引入
+import { use } from "echarts/core"
+import { CanvasRenderer } from "echarts/renderers"
+import { LineChart, BarChart } from "echarts/charts"
+import {
+  TitleComponent,
+  TooltipComponent,
+  LegendComponent,
+  GridComponent,
+  DataZoomComponent,
+} from "echarts/components"
+
+use([
+  CanvasRenderer,
+  LineChart,
+  BarChart,
+  TitleComponent,
+  TooltipComponent,
+  LegendComponent,
+  GridComponent,
+  DataZoomComponent,
+])
 
 import SimulationSidebar from "./simulation/SimulationSidebar.vue"
 import SimulationToolbar from "./simulation/SimulationToolbar.vue"
 import SimulationCanvas from "./simulation/SimulationCanvas.vue"
-import SimulationCharts from "./simulation/SimulationCharts.vue"
 
 import { useSimulationData } from "./simulation/composables/useSimulationData"
 import { useSimulationPlayer } from "./simulation/composables/useSimulationPlayer"
@@ -123,13 +144,13 @@ import { useOfflineSimulationStore } from "@/stores/offlineSimulation"
 import { useOfflineSimulationPlayer } from "./simulation/composables/useOfflineSimulationPlayer"
 import type { OfflineSimulationItem } from "@/types"
 
-// Lazy load 3D canvas (only when needed)
+// 重型组件异步加载
 const Simulation3DCanvas = defineAsyncComponent(
   () => import("./simulation/Simulation3DCanvas.vue")
 )
-
-// Must preserve provide("echarts", echarts) as per plan
-provide("echarts", echarts)
+const SimulationCharts = defineAsyncComponent(
+  () => import("./simulation/SimulationCharts.vue")
+)
 
 const router = useRouter()
 

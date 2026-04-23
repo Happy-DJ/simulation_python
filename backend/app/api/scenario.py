@@ -21,6 +21,7 @@ from ..models.schemas import (
     ScenarioConfig
 )
 from ..config import settings
+from .component import BUILTIN_COMPONENTS
 
 router = APIRouter()
 
@@ -66,8 +67,8 @@ def _sync_workspace_config(scenario: ScenarioModel, image_source_config: Dict[st
         base_data["imageSource"] = image_source_config
     scenario_config["baseData"] = base_data
 
-    if scenario_config.get("simFlow") is None and isinstance(scenario_config.get("components"), list):
-        scenario_config["simFlow"] = scenario_config.get("components", [])
+    if scenario_config.get("simFlow") is None:
+        scenario_config["simFlow"] = []
     if scenario_config.get("initFlow") is None:
         scenario_config["initFlow"] = []
 
@@ -333,13 +334,34 @@ async def download_package(scenario_id: str, file: str, db: AsyncSession = Depen
             detail=f"Scenario '{scenario_id}' not found"
         )
 
-    package_path = settings.PACKAGE_DIR / file
-    if not package_path.exists():
+    safe_name = Path(file).name
+    if safe_name != file or not safe_name.lower().endswith(".zip"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid package file name"
+        )
+
+    if not safe_name.startswith(f"{scenario_id}_"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Package file does not belong to scenario"
+        )
+
+    package_root = settings.PACKAGE_DIR.resolve()
+    package_path = (package_root / safe_name).resolve()
+    if package_root not in package_path.parents:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid package file path"
+        )
+
+    if not package_path.exists() or not package_path.is_file():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Package file not found"
         )
-    return FileResponse(package_path, filename=file)
+    return FileResponse(package_path, filename=safe_name)
+
 
 
 @router.get("/components/available", response_model=List[dict])
@@ -426,7 +448,7 @@ def create_workspace_for_scenario(scenario: ScenarioModel) -> Path:
     scenario_config = ScenarioConfig().model_dump()
     scenario_config["baseData"] = {}
     scenario_config["initFlow"] = []
-    scenario_config["simFlow"] = scenario_config.get("components", [])
+    scenario_config["simFlow"] = []
     (workspace_dir / "config" / "scenario.json").write_text(
         json.dumps(scenario_config, ensure_ascii=False, indent=2),
         encoding="utf-8"
@@ -525,147 +547,20 @@ def create_workspace_for_scenario(scenario: ScenarioModel) -> Path:
 
 
 def get_builtin_components():
-    return [
-        {
-            "id": "static_data",
-            "name": "静态数据",
-            "description": "加载JSON/CSV数据",
-            "category": "data",
-            "icon": "document",
-            "properties": [
-                {"name": "filePath", "label": "数据文件", "type": "file", "required": True},
-                {"name": "dataType", "label": "数据类型", "type": "select", "options": [
-                    {"value": "json", "label": "JSON"},
-                    {"value": "csv", "label": "CSV"}
-                ], "default": "json"},
-                {"name": "jsonFile", "label": "JSON文件", "type": "file", "accept": "json"},
-                {"name": "csvFile", "label": "CSV文件", "type": "file", "accept": "csv"},
-                {"name": "globalOutput", "label": "输出键", "type": "string", "required": False, "default": "staticData"}
-            ],
-            "inputs": [],
-            "outputs": [{"name": "onDataLoaded", "label": "数据加载完成"}],
-            "methods": [{"name": "getData", "label": "获取数据", "returns": "List"}]
-        },
-        {
-            "id": "api_data",
-            "name": "API数据",
-            "description": "调用外部API获取数据",
-            "category": "data",
-            "icon": "connection",
-            "properties": [
-                {"name": "url", "label": "请求地址", "type": "string", "required": True},
-                {"name": "method", "label": "请求方法", "type": "select", "options": [
-                    {"value": "GET", "label": "GET"},
-                    {"value": "POST", "label": "POST"}
-                ], "default": "GET"},
-                {"name": "token", "label": "Token", "type": "string"},
-                {"name": "headers", "label": "请求头", "type": "json"},
-                {"name": "params", "label": "请求参数", "type": "json"},
-                {"name": "body", "label": "请求体", "type": "json"},
-                {"name": "globalOutput", "label": "输出键", "type": "string", "required": False, "default": "apiData"}
-            ],
-            "inputs": [],
-            "outputs": [
-                {"name": "onSuccess", "label": "请求成功"},
-                {"name": "onError", "label": "请求失败"}
-            ],
-            "methods": []
-        },
-        {
-            "id": "data_process",
-            "name": "数据处理",
-            "description": "根据表达式处理数据",
-            "category": "data",
-            "icon": "setting",
-            "properties": [
-                {"name": "globalInputs", "label": "输入键", "type": "string", "required": False},
-                {"name": "expression", "label": "表达式", "type": "string", "required": True, "description": "支持 ${baseData.xxx} / ${input.xxx}"},
-                {"name": "globalOutput", "label": "输出键", "type": "string", "required": False, "default": "processedData"}
-            ],
-            "inputs": [],
-            "outputs": [{"name": "onProcessed", "label": "处理完成"}],
-            "methods": []
-        },
-        {
-            "id": "aircraft_generator",
-            "name": "航空器生成",
-            "description": "根据航班计划数据在指定时间生成航空器实体",
-            "category": "generator",
-            "icon": "plane",
-            "properties": [
-                {"name": "dataSource", "label": "源数据", "type": "component_ref", "default": {"method": "getData", "params": []}},
-                {"name": "dataProcess", "label": "数据处理", "type": "string", "default": ""}
-            ],
-            "inputs": [],
-            "outputs": [{"name": "onAircraftCreated", "label": "航空器创建事件"}],
-            "methods": [{"name": "getActiveAircrafts", "label": "获取活跃航空器"}]
-        },
-        {
-            "id": "resource_coordinate",
-            "name": "资源坐标",
-            "description": "提供图源中资源的坐标",
-            "category": "resource",
-            "icon": "location",
-            "properties": [
-                {"name": "baseDataKey", "label": "基础数据键", "type": "string", "default": "imageSource"},
-                {"name": "imageSourceId", "label": "图源", "type": "image_source_ref", "required": True},
-                {"name": "resourceType", "label": "资源类型", "type": "select", "options": [
-                    {"value": "runway_head", "label": "跑道头"},
-                    {"value": "stand", "label": "机位"},
-                    {"value": "gate", "label": "登机口"}
-                ]},
-                {"name": "resourceId", "label": "资源ID", "type": "string", "required": False}
-            ],
-            "inputs": [],
-            "outputs": [],
-            "methods": [{"name": "getPosition", "label": "获取坐标", "params": ["resourceId"]}]
-        },
-        {
-            "id": "pathfinder",
-            "name": "寻路",
-            "description": "控制实体向目标移动",
-            "category": "movement",
-            "icon": "route",
-            "properties": [
-                {"name": "stepSize", "label": "步长(像素/秒)", "type": "number", "default": 10},
-                {"name": "algorithm", "label": "算法", "type": "select", "options": [
-                    {"value": "dijkstra", "label": "Dijkstra"},
-                    {"value": "astar", "label": "A*"},
-                    {"value": "direct", "label": "直线"}
-                ], "default": "dijkstra"},
-                {"name": "targetSource", "label": "目标坐标源", "type": "component_ref", "default": {"method": "getPosition", "params": []}},
-                {"name": "targetParam", "label": "目标参数", "type": "string", "default": "${flightData.机位}", "description": "目标方法参数，支持${flightData.xxx}动态取值"}
-            ],
-            "inputs": [{"name": "setEntity", "label": "设置实体"}],
-            "outputs": [{"name": "onArrived", "label": "到达事件"}],
-            "methods": []
-        },
-        {
-            "id": "condition_judgment",
-            "name": "判断",
-            "description": "根据条件判断并输出不同分支",
-            "category": "logic",
-            "icon": "switch",
-            "properties": [
-                {"name": "matchMode", "label": "匹配模式", "type": "select", "default": "first", "options": [
-                    {"value": "first", "label": "命中首条"},
-                    {"value": "all", "label": "全部命中"}
-                ]},
-                {"name": "conditions", "label": "判断条件", "type": "conditions", "default": []}
-            ],
-            "inputs": [{"name": "check", "label": "触发判断"}],
-            "outputs": [],
-            "methods": []
-        },
-        {
-            "id": "destroyer",
-            "name": "销毁",
-            "description": "销毁完成任务的实体",
-            "category": "lifecycle",
-            "icon": "delete",
-            "properties": [],
-            "inputs": [{"name": "destroy", "label": "销毁实体"}],
-            "outputs": [{"name": "onDestroyed", "label": "销毁完成"}],
-            "methods": []
-        }
-    ]
+    components: List[Dict[str, Any]] = []
+    for component in BUILTIN_COMPONENTS:
+        definition = component.get("definition") or {}
+        components.append({
+            "id": component["code"],
+            "name": component["name"],
+            "description": component.get("description", ""),
+            "category": component.get("category", "custom"),
+            "icon": component.get("icon", "Box"),
+            "properties": json.loads(json.dumps(definition.get("properties", []), ensure_ascii=False)),
+            "inputs": json.loads(json.dumps(definition.get("inputs", []), ensure_ascii=False)),
+            "outputs": json.loads(json.dumps(definition.get("outputs", []), ensure_ascii=False)),
+            "methods": json.loads(json.dumps(definition.get("methods", []), ensure_ascii=False)),
+            "scope": component.get("scope", "common"),
+            "status": "enabled"
+        })
+    return components

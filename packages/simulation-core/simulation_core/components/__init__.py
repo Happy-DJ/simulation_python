@@ -7,6 +7,7 @@ from .condition_judgment import ConditionJudgmentComponent
 from .destroyer import DestroyerComponent
 from .api_data import ApiDataComponent
 from .data_process import DataProcessComponent
+from .loop_execution import LoopExecutionComponent
 
 
 COMPONENT_REGISTRY = {
@@ -18,6 +19,7 @@ COMPONENT_REGISTRY = {
     "pathfinder": PathfinderComponent,
     "condition_judgment": ConditionJudgmentComponent,
     "destroyer": DestroyerComponent,
+    "loop_execution": LoopExecutionComponent,
 }
 
 

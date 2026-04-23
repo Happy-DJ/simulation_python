@@ -107,7 +107,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch, computed, nextTick } from 'vue'
+import { onMounted, onUnmounted, ref, watch, computed, nextTick, defineAsyncComponent } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useScenarioStore } from '@/stores/scenario'
 import { useImageSourceStore } from '@/stores/imageSource'
@@ -125,7 +125,9 @@ import ScenarioComponentLibrary from './scenario/ScenarioComponentLibrary.vue'
 import ScenarioCanvas from './scenario/ScenarioCanvas.vue'
 import ScenarioPropertyDrawer from './scenario/ScenarioPropertyDrawer.vue'
 import ScenarioDialogs from './scenario/ScenarioDialogs.vue'
-import ScenarioCodeEditor from './scenario/ScenarioCodeEditor.vue'
+const ScenarioCodeEditor = defineAsyncComponent(
+  () => import('./scenario/ScenarioCodeEditor.vue')
+)
 import ScenarioSettingsDialog from './scenario/ScenarioSettingsDialog.vue'
 
 const scenarioStore = useScenarioStore()

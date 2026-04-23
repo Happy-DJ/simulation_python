@@ -6,10 +6,6 @@ interface FrameResponse {
   frame: SimulationFrame
 }
 
-interface EntitiesResponse {
-  entities: Array<{ id: string; type: string }>
-}
-
 export const useSimulationStore = defineStore("simulation", {
   state: () => ({
     simulations: [] as SimulationItem[],
@@ -51,7 +47,7 @@ export const useSimulationStore = defineStore("simulation", {
       return await api.get(`/api/simulations/${id}/statistics`) as unknown as SimulationStatistics
     },
     async listEntities(id: string) {
-      return await api.get(`/api/simulations/${id}/entities`) as unknown as EntitiesResponse
+      return await api.get(`/api/simulations/${id}/entities`) as unknown as Array<{ id: string; type: string; state: string }>
     },
   },
 })

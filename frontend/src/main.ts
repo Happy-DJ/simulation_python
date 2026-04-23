@@ -1,23 +1,20 @@
 import { createApp } from "vue"
 import { createPinia } from "pinia"
-import ElementPlus from "element-plus"
-import "element-plus/dist/index.css"
-import * as ElementPlusIconsVue from "@element-plus/icons-vue"
 import VueKonva from "vue-konva"
 import App from "./App.vue"
 import router from "./router"
 import "./assets/styles/main.scss"
 
-const app = createApp(App)
+// Element Plus 命令式组件样式（auto-import 不会自动处理）
+import "element-plus/es/components/message/style/css"
+import "element-plus/es/components/message-box/style/css"
+import "element-plus/es/components/notification/style/css"
+import "element-plus/es/components/loading/style/css"
 
-// Register Element Plus icons
-for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
-  app.component(key, component)
-}
+const app = createApp(App)
 
 app.use(createPinia())
 app.use(router)
-app.use(ElementPlus)
 app.use(VueKonva)
 
 app.mount("#app")

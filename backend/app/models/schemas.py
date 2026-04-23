@@ -101,13 +101,11 @@ class ScenarioComponent(BaseModel):
 class ScenarioConfig(BaseModel):
     """Scenario configuration"""
     imageSourceId: Optional[str] = None
-    components: List[ScenarioComponent] = []
     initFlow: List[ScenarioComponent] = []
     simFlow: List[ScenarioComponent] = []
     baseData: Dict[str, Any] = {}
     simulationDuration: int = 86400  # 24 hours
     stepSize: int = 1  # 1 second
-
 
 class ScenarioCreate(BaseModel):
     """Create scenario request"""
@@ -313,6 +311,8 @@ class ComponentPropertyDef(BaseModel):
     optionConfig: Optional[ComponentPropertyOptionConfig] = None
     description: Optional[str] = None
     accept: Optional[str] = None  # legacy field
+    contentPosition: Optional[str] = None  # divider: left/center/right
+    borderStyle: Optional[str] = None  # divider: solid/dashed/dotted etc.
 
 
 class ComponentInputDef(BaseModel):
@@ -442,9 +442,185 @@ class ComponentVersionSwitch(BaseModel):
     changeSummary: Optional[str] = "切换到历史版本"
 
 
-# ============ Offline Simulation Schemas ============
+# ============ Split Component Schemas ============
 
-# ============ Model Management Schemas ============
+class ResourceComponentCategoryCreate(BaseModel):
+    """Create resource component category request"""
+    name: str = Field(..., min_length=1, max_length=100)
+    code: str = Field(..., min_length=1, max_length=50)
+    icon: str = "Folder"
+    iconColor: str = "#409EFF"
+    parentId: Optional[str] = None
+    sortOrder: int = 0
+
+
+class ResourceComponentCategoryUpdate(BaseModel):
+    """Update resource component category request"""
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    code: Optional[str] = Field(None, min_length=1, max_length=50)
+    icon: Optional[str] = None
+    iconColor: Optional[str] = None
+    parentId: Optional[str] = None
+    sortOrder: Optional[int] = None
+
+
+class ResourceComponentCategoryResponse(BaseModel):
+    """Resource component category response"""
+    id: str
+    name: str
+    code: str
+    icon: str
+    iconColor: str
+    parentId: Optional[str]
+    sortOrder: int
+    componentCount: int = 0
+    isBuiltin: bool = False
+    createdAt: Optional[datetime]
+    updatedAt: Optional[datetime]
+
+
+class ResourceComponentDefinition(BaseModel):
+    """Resource component definition (properties only)"""
+    properties: List[ComponentPropertyDef] = []
+
+
+class ResourceComponentCreate(BaseModel):
+    """Create resource component request"""
+    name: str = Field(..., min_length=1, max_length=100)
+    code: str = Field(..., min_length=1, max_length=50)
+    description: Optional[str] = None
+    icon: str = "Box"
+    iconColor: str = "#409EFF"
+    categoryId: Optional[str] = None
+    definition: ResourceComponentDefinition = ResourceComponentDefinition()
+
+
+class ResourceComponentUpdate(BaseModel):
+    """Update resource component request"""
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    code: Optional[str] = Field(None, min_length=1, max_length=50)
+    description: Optional[str] = None
+    icon: Optional[str] = None
+    iconColor: Optional[str] = None
+    categoryId: Optional[str] = None
+    status: Optional[str] = Field(None, pattern="^(enabled|disabled)$")
+    definition: Optional[ResourceComponentDefinition] = None
+
+
+class ResourceComponentResponse(BaseModel):
+    """Resource component response"""
+    id: str
+    name: str
+    code: str
+    description: Optional[str]
+    icon: str
+    iconColor: str
+    categoryId: Optional[str]
+    status: str
+    version: int
+    definition: ResourceComponentDefinition
+    isBuiltin: bool = False
+    createdAt: Optional[datetime]
+    updatedAt: Optional[datetime]
+
+
+class SimulationComponentCategoryCreate(BaseModel):
+    """Create simulation component category request"""
+    name: str = Field(..., min_length=1, max_length=100)
+    code: str = Field(..., min_length=1, max_length=50)
+    icon: str = "Folder"
+    iconColor: str = "#409EFF"
+    parentId: Optional[str] = None
+    sortOrder: int = 0
+
+
+class SimulationComponentCategoryUpdate(BaseModel):
+    """Update simulation component category request"""
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    code: Optional[str] = Field(None, min_length=1, max_length=50)
+    icon: Optional[str] = None
+    iconColor: Optional[str] = None
+    parentId: Optional[str] = None
+    sortOrder: Optional[int] = None
+
+
+class SimulationComponentCategoryResponse(BaseModel):
+    """Simulation component category response"""
+    id: str
+    name: str
+    code: str
+    icon: str
+    iconColor: str
+    parentId: Optional[str]
+    sortOrder: int
+    componentCount: int = 0
+    isBuiltin: bool = False
+    createdAt: Optional[datetime]
+    updatedAt: Optional[datetime]
+
+
+class SimulationComponentCreate(BaseModel):
+    """Create simulation component request"""
+    name: str = Field(..., min_length=1, max_length=100)
+    code: str = Field(..., min_length=1, max_length=50)
+    description: Optional[str] = None
+    icon: str = "Box"
+    iconColor: str = "#409EFF"
+    backgroundColor: str = "#1E293B"
+    titleColor: str = "#FFFFFF"
+    titlePosition: str = "bottom"
+    categoryId: Optional[str] = None
+    scope: str = Field("common", pattern="^(init|sim|common)$")
+    definition: ComponentDefinition = ComponentDefinition()
+
+
+class SimulationComponentUpdate(BaseModel):
+    """Update simulation component request"""
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    code: Optional[str] = Field(None, min_length=1, max_length=50)
+    description: Optional[str] = None
+    icon: Optional[str] = None
+    iconColor: Optional[str] = None
+    backgroundColor: Optional[str] = None
+    titleColor: Optional[str] = None
+    titlePosition: Optional[str] = None
+    categoryId: Optional[str] = None
+    scope: Optional[str] = Field(None, pattern="^(init|sim|common)$")
+    status: Optional[str] = Field(None, pattern="^(enabled|disabled)$")
+    definition: Optional[ComponentDefinition] = None
+    changeSummary: Optional[str] = None
+
+
+class SimulationComponentResponse(BaseModel):
+    """Simulation component response"""
+    id: str
+    name: str
+    code: str
+    description: Optional[str]
+    icon: str
+    iconColor: str
+    backgroundColor: str
+    titleColor: str
+    titlePosition: str
+    categoryId: Optional[str]
+    scope: str
+    status: str
+    version: int
+    definition: ComponentDefinition
+    isBuiltin: bool = False
+    createdAt: Optional[datetime]
+    updatedAt: Optional[datetime]
+
+
+class SimulationComponentVersionResponse(BaseModel):
+    """Simulation component version response"""
+    id: str
+    componentId: str
+    version: int
+    changeSummary: Optional[str]
+    definition: ComponentDefinition
+    createdAt: Optional[datetime]
+
 
 class ModelCategoryCreate(BaseModel):
     """Create model category request"""
@@ -507,6 +683,8 @@ class OfflineSimulationResponse(BaseModel):
     backgroundImage: Optional[str]
     frameCount: int
     duration: int
+    canvasWidth: int = 1200
+    canvasHeight: int = 800
     createdAt: Optional[datetime]
     updatedAt: Optional[datetime]
 

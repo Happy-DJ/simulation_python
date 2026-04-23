@@ -70,8 +70,8 @@ async def create_simulation(
         base_data["imageSource"] = image_source_config
         scenario_config["baseData"] = base_data
 
-    if scenario_config.get("simFlow") is None and isinstance(scenario_config.get("components"), list):
-        scenario_config["simFlow"] = scenario_config.get("components", [])
+    if scenario_config.get("simFlow") is None:
+        scenario_config["simFlow"] = []
 
     duration = scenario_config.get("simulationDuration", data.duration)
 

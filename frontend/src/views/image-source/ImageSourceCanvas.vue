@@ -62,7 +62,8 @@
           </template>
         </template>
         <template v-if="previewResource">
-          <template v-if="previewResource.type === 'runway'">
+          <!-- 区域类型组件（runway, bindarea 等）显示为矩形 -->
+          <template v-if="isAreaType(previewResource.type)">
             <v-rect :config="rectCfg(previewResource)" />
             <v-text :config="textCfg(previewResource)" />
           </template>
@@ -72,7 +73,8 @@
           </v-group>
         </template>
         <template v-for="res in resources" :key="res.id">
-          <template v-if="res.type === 'runway'">
+          <!-- 区域类型组件（runway, bindarea 等）显示为矩形 -->
+          <template v-if="isAreaType(res.type)">
             <v-rect
               :config="rectCfg(res)"
               :ref="(el: unknown) => setResRef(el, res)"
@@ -82,6 +84,7 @@
             />
             <v-text :config="textCfg(res)" />
           </template>
+          <!-- 点位类型组件显示为水滴 -->
           <v-group
             v-else
             :config="{ x: res.position.x, y: res.position.y, draggable: true }"
@@ -329,6 +332,12 @@ const bgPosition = computed(() => {
 
 // 主题检测与 transformer 颜色配置
 const isDarkTheme = ref(false)
+
+// 判断组件是否为区域类型（显示为矩形）
+const isAreaType = (type: string): boolean => {
+  // runway 和 bindarea 开头的类型都是区域类型
+  return type === 'runway' || type.startsWith('bindarea')
+}
 
 const updateThemeState = () => {
   isDarkTheme.value = document.documentElement.classList.contains('dark-theme')
